@@ -222,7 +222,8 @@ does not fetch executable JavaScript from a CDN at startup.
 
 Ollama is optional. News-OSINT works normally without it. In **Settings → Local AI**,
 use **Check connection / refresh models**, select an installed local model, and
-save. The default is `qwen3:4b` when installed. No model is downloaded automatically.
+save. The default is `daily` (an Ollama name for the day-to-day model) when installed;
+a saved model that is no longer installed falls back to it. No model is downloaded automatically.
 The backend talks directly to `http://127.0.0.1:11434`; cloud models are excluded.
 The integration follows Ollama's [chat API](https://docs.ollama.com/api/chat) and
 [structured output schema](https://docs.ollama.com/capabilities/structured-outputs).

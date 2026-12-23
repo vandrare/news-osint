@@ -34,7 +34,8 @@ function dateLabel(timestamp) { if (!timestamp) return 'Date unavailable'; retur
 function empty(title, message) { const box = make('div', undefined, 'empty'); box.append(make('span', '◎', 'empty-symbol'), make('h3', title), make('p', message)); return box; }
 
 // Analysis is explicit and local; article text never enters a cloud API.
-state.aiModel=readStore('news-osint.ai-model','qwen3:4b');
+const DEFAULT_AI_MODEL='daily';
+state.aiModel=readStore('news-osint.ai-model',DEFAULT_AI_MODEL);
 state.aiModels=[];
 const politicalContexts={
   auto:'Country-specific; do not assume US politics',
@@ -66,6 +67,13 @@ async function checkAI(){
     else if(!state.aiModels.some(m=>m.name===state.aiModel))$('ai-model').value=state.aiModels[0]?.name||'';
     $('ai-connection').textContent=`Connected to ${data.endpoint} · ${data.models.length} local model(s). Choose a model and Save changes.`;
   }catch(error){$('ai-connection').textContent=error.message;}finally{$('ai-check').disabled=false;}
+}
+// A saved model that was removed from Ollama would make every analysis fail; fall back quietly.
+async function syncAIModel(){
+  try{const data=await get('/api/ai/models');state.aiModels=data.models;const names=data.models.map(m=>m.name);
+    if(names.length&&!names.includes(state.aiModel)){state.aiModel=names.includes(DEFAULT_AI_MODEL)?DEFAULT_AI_MODEL:names[0];writeStore('news-osint.ai-model',state.aiModel);}
+    renderAIModels();
+  }catch{}
 }
 async function aiRequest(path,data){
   const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-News-OSINT':'ai'},body:JSON.stringify(data)});
@@ -773,5 +781,6 @@ window.addEventListener('online',()=>{$('connection-status').textContent='Connec
 $('refresh').value = String(readStore('news-osint.refresh', 0)); $('refresh').dispatchEvent(new Event('change'));
 get('/api/health').then(data=>{$('app-version').textContent=data.version;}).catch(()=>{$('app-version').textContent='unavailable';});
 loadTheme().then(initMap); setInterval(loadTheme, 3000);
+syncAIModel();
 loadSources().then(()=>loadNews({background:true})).catch(error=>{if(state.view==='saved')renderStories();else $('stories').replaceChildren(empty('Could not load source settings.',error.message));$('stories').setAttribute('aria-busy','false');});
 (async()=>{try{if(workspace.reference)await showReference(workspace.reference.pageid,workspace.reference.title,workspace.reference.context,workspace.reference.topic);}finally{state.restoringWorkspace=false;saveWorkspace();}})();

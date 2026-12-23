@@ -81,7 +81,7 @@ def models():
              for m in values if isinstance(m.get('name'), str)
              and not m.get('remote_host') and not m.get('remote_model')
              and not re.search(r'(?:[:\-]cloud)(?:$|[-:])', m['name'])]
-    local.sort(key=lambda m: (m['name'] != 'qwen3:4b', m['name']))
+    local.sort(key=lambda m: (m['name'] != 'daily', m['name']))
     return {'models': local, 'endpoint': OLLAMA}
 
 
