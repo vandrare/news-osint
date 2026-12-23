@@ -138,7 +138,7 @@ class LocalAITests(unittest.TestCase):
             self.assertEqual(call.call_count, 2)
             self.assertEqual(quick['mode'], 'quick')
             payload = call.call_args.args[0]
-            self.assertEqual(payload['keep_alive'], '15m')
+            self.assertEqual(payload['keep_alive'], '5m')
             self.assertFalse(payload['think'])
             self.assertEqual(payload['options']['num_ctx'], 12288)
             for field in ['summary', 'claims', 'evidence', 'limitations']:

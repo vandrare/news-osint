@@ -333,7 +333,7 @@ def analyze(data, cache, progress=None, activity_dir=None):
                 payload = {'model': model, 'messages': [
                     {'role': 'system', 'content': SYSTEM + brief + '\nSchema: ' + json.dumps(schema)},
                     {'role': 'user', 'content': json.dumps(material)}], 'format': schema,
-                    'stream': False, 'think': False, 'keep_alive': '15m',
+                    'stream': False, 'think': False, 'keep_alive': '5m',
                     'options': {'temperature': 0, 'num_ctx': 12288, 'num_predict': 1100 if mode == 'quick' else 1800}}
                 response = stream_chat(payload, report_progress) if progress else ollama('/api/chat', payload, timeout=240)
                 if response.get('done_reason') == 'length':
