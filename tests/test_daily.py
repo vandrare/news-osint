@@ -76,3 +76,32 @@ class DailyTests(unittest.TestCase):
         for limit in ('0','5','bad'):
             with self.assertRaises(ValueError):service.sports({'limit':limit})
         with self.assertRaises(ValueError):service.sports({'favorites':'../bad'})
+
+    def test_nfl_box_score_keeps_correct_totals_and_overtime(self):
+        teams=[{'id':'1','score':'30','linescores':[{'displayValue':str(v)} for v in [0,17,7,6,0]]}, {'id':'2','winner':True,'score':'37','linescores':[{'displayValue':str(v)} for v in [7,10,6,7,7]]}]
+        box=DailyServices.box_score({'header':{'competitions':[{'competitors':teams}]}},'nfl')
+        self.assertEqual(box['columns'],['1','2','3','4','OT','T'])
+        self.assertEqual(box['rows'][0]['cells'],['0','17','7','6','0','30'])
+        self.assertTrue(box['rows'][1]['winner'])
+
+    def test_nhl_box_score_missing_values_and_shootout(self):
+        raw={'header':{'competitions':[{'status':{'type':{'shortDetail':'Final/SO'}},'competitors':[{'id':'1','score':'4','linescores':[{'displayValue':str(v)} for v in [1,1,1,0,1]]},{'id':'2','score':'3','linescores':[{'displayValue':'1'}]}]}]}}
+        box=DailyServices.box_score(raw,'nhl')
+        self.assertEqual(box['columns'],['1','2','3','OT','SO','T'])
+        self.assertIsNone(box['rows'][1]['cells'][1])
+        self.assertEqual(box['rows'][0]['cells'][-1],'4')
+        raw['header']['competitions'][0]['competitors'][0]['linescores']=[]
+        self.assertEqual(DailyServices.box_score(raw,'nhl')['columns'],['1','2','3','T'])
+
+    def test_baseball_box_score_runs_hits_errors(self):
+        raw={'header':{'competitions':[{'competitors':[{'id':'1','score':'4','hits':6,'errors':0},{'id':'2','score':'6','hits':10}]}]}}
+        box=DailyServices.box_score(raw,'mlb')
+        self.assertEqual(box['columns'],['R','H','E'])
+        self.assertEqual(box['rows'][0]['cells'],['4','6','0'])
+        self.assertEqual(box['rows'][1]['cells'],['6','10',None])
+
+    def test_box_score_failure_retains_reported_score(self):
+        def fail(url):raise OSError('offline')
+        result=self.service(fail).add_box_score({'id':'123','state':'post','teams':[{'score':'30'}]},'nfl')
+        self.assertTrue(result['boxUnavailable'])
+        self.assertEqual(result['teams'][0]['score'],'30')

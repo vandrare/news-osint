@@ -14,3 +14,5 @@
 #daily-radar-frame{display:block;width:100%;height:min(65vh,620px);min-height:330px;border:0;margin:16px 0;background:var(--panel)}
 .score-game h4{font-size:14px;margin:0 0 12px;color:var(--fg)}
 .score-result{margin:12px 0}.score-result>a{font-size:10px}.score-next{border-top:1px dashed var(--line);margin-top:12px;padding-top:10px}.score-next p{font-size:11px;line-height:1.7;margin:4px 0}.score-game .daily-credit{margin-top:12px}
+
+.box-score-scroll{max-width:100%;overflow-x:auto;margin:10px 0}.box-score-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}.box-score-table th,.box-score-table td{padding:8px 5px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}.box-score-table thead th{font:10px ui-monospace,monospace;color:var(--muted)}.box-score-table th:first-child{text-align:left;white-space:normal;min-width:90px;font-weight:500}.box-score-table td.winning-total{color:var(--accent);font-weight:750}.box-score-table td.score-total{font-weight:700}

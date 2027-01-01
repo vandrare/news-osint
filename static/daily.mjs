@@ -36,10 +36,24 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     if(Number.isNaN(date.getTime()))return 'Date to be announced';
     return date.toLocaleString([],game.timeTBD?{weekday:'short',month:'short',day:'numeric'}:{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})+(game.timeTBD?' · Time TBD':'');
   }
-  function scoreGame(game,label){
+  function scoreGame(game,label,league){
     const row=make('div',undefined,'score-result');row.append(make('p',label+' · '+(game.status||game.state),'daily-byline'));
     row.append(make('p',gameDate(game),'daily-byline'));
-    for(const team of game.teams){const line=make('div',undefined,'score-team');line.append(make('span',team.name),make('strong',team.score||'—'));row.append(line);}
+    const box=game.box,columns=box?.columns||(league==='mlb'?['R','H','E']:league==='nhl'?['1','2','3','T']:['1','2','3','4','T']);
+    const table=make('table',undefined,'box-score-table');
+    const caption=make('caption',`${label} · ${game.teams.map(t=>t.name).join(' vs ')}`,'sr-only');table.append(caption);
+    const header=make('tr');const teamHeader=make('th','Team');teamHeader.scope='col';header.append(teamHeader);
+    for(const title of columns){const th=make('th',title);th.scope='col';header.append(th);}
+    const head=make('thead');head.append(header);table.append(head);const body=make('tbody');
+    for(const team of game.teams){
+      const tr=make('tr'),name=make('th',team.name);name.scope='row';tr.append(name);
+      const stats=box?.rows.find(r=>r.id===team.id);
+      const cells=box?(stats?.cells||columns.map(()=>null)):columns.map(c=>c==='T'||c==='R'?team.score:null);
+      for(const [i,value] of cells.entries()){const td=make('td',value===null||value===undefined||value===''?'—':String(value));const totalColumn=columns[i];if(totalColumn==='T'||totalColumn==='R'){td.className='score-total';if(stats?.winner&&game.state==='post')td.classList.add('winning-total');}tr.append(td);}body.append(tr);
+    }
+    table.append(body);const wrap=make('div',undefined,'box-score-scroll');wrap.append(table);row.append(wrap);
+    if(game.boxUnavailable)row.append(make('p','Detailed statistics unavailable. Showing reported totals.','daily-credit'));
+    if(box?.stale)row.append(make('p','Cached box score · checked '+time(box.fetchedAt),'daily-credit'));
     row.append(link('Box score ↗',game.url));return row;
   }
   async function sports(){
@@ -55,8 +69,8 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
         for(const summary of d.summaries||[]){
           const row=make('div',undefined,'score-game');row.append(make('h4',(summary.favorite?'★ ':'')+summary.name));
           if(summary.error){row.append(make('p',summary.error,'muted'));card.append(row);continue;}
-          if(summary.live)row.append(scoreGame(summary.live,'Live now'));
-          if(summary.last)row.append(scoreGame(summary.last,'Last game'));else row.append(make('p','Last game result unavailable.','muted'));
+          if(summary.live)row.append(scoreGame(summary.live,'Live now',league));
+          if(summary.last)row.append(scoreGame(summary.last,'Last game',league));else row.append(make('p','Last game result unavailable.','muted'));
           const next=make('div',undefined,'score-next');next.append(make('p','Next game','daily-byline'));
           if(summary.next){next.append(make('p',summary.next.teams.map(t=>t.name).join(' vs ')),make('p',gameDate(summary.next)),make('p',summary.next.location||'Venue to be announced','muted'));}else next.append(make('p','Next game not yet announced.','muted'));
           row.append(next,make('p',stamp({provider:'ESPN schedule',stale:summary.stale,fetchedAt:summary.fetchedAt}),'daily-credit'));card.append(row);

@@ -139,6 +139,45 @@ class DailyServices:
                     location=location, url=next((safe_url(x.get('href')) for x in event.get('links', []) if safe_url(x.get('href'))),
                                               f'https://www.espn.com/{league}/scoreboard'))
 
+    @staticmethod
+    def box_score(raw, league):
+        competition = (raw.get('header', {}).get('competitions') or [{}])[0]
+        competitors = competition.get('competitors', [])[:2]
+        if not competitors:
+            raise ValueError('Box score unavailable.')
+        def value(x):
+            if isinstance(x, dict):
+                x = x.get('displayValue', x.get('value'))
+            return None if x is None or x == '' else str(x)
+        regulation = 3 if league == 'nhl' else 4
+        count = max([regulation] + [len(t.get('linescores', [])) for t in competitors])
+        status = competition.get('status', {}).get('type', {})
+        shootout = 'shootout' in str(status).lower() or '/so' in str(status).lower()
+        columns = ['R', 'H', 'E'] if league == 'mlb' else [str(i + 1) if i < regulation else ('SO' if shootout and i == count - 1 and i > regulation else 'OT' if i == regulation else str(i - regulation + 1) + 'OT') for i in range(count)] + ['T']
+        rows = []
+        for team in competitors:
+            total = value(team.get('score'))
+            if league == 'mlb':
+                cells = [total, value(team.get('hits')), value(team.get('errors'))]
+            else:
+                lines = team.get('linescores', [])
+                cells = [value(lines[i]) if i < len(lines) else None for i in range(count)] + [total]
+            rows.append(dict(id=str(team.get('id', team.get('team', {}).get('id', ''))), cells=cells, winner=bool(team.get('winner'))))
+        return dict(columns=columns, rows=rows, fetchedAt=time.time())
+
+    def add_box_score(self, game, league):
+        if not game or not re.fullmatch(r'\d{1,15}', game.get('id', '')):
+            return game
+        sport, _ = self.league(league)
+        def lookup():
+            raw = self.read_json(f'https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/summary?event={game["id"]}')
+            return self.box_score(raw, league)
+        try:
+            box, stale = self.cache(f'daily:box:v1:{league}:{game["id"]}', 86400 if game['state'] == 'post' else 60, lookup, stale=True)
+            return {**game, 'box': {**box, 'stale': stale}}
+        except Exception:
+            return {**game, 'boxUnavailable': True}
+
     def team_schedule(self, league, team):
         sport, _ = self.league(league)
         if not re.fullmatch(r'\d{1,8}', team):
@@ -170,13 +209,13 @@ class DailyServices:
                         pass
             return dict(name=raw.get('team', {}).get('displayName', 'Team'),
                         games=list({str(e.get('id')): self.game(e, league) for e in events}.values()), fetchedAt=time.time())
-        data, stale = self.cache(f'daily:team-schedule:v1:{league}:{team}', 300, lookup, stale=True)
+        data, stale = self.cache(f'daily:team-schedule:v2:{league}:{team}', 300, lookup, stale=True)
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         completed = sorted((g for g in data['games'] if g['state'] == 'post'), key=lambda g: g['date'])
         upcoming = sorted((g for g in data['games'] if g['state'] == 'pre' and g['date'] >= now and not any(x in g['status'].lower() for x in ('postponed', 'canceled', 'cancelled'))), key=lambda g: g['date'])
         live = next((g for g in data['games'] if g['state'] == 'in'), None)
-        return dict(id=team, name=data['name'], last=completed[-1] if completed else None,
-                    next=upcoming[0] if upcoming else None, live=live, stale=stale, fetchedAt=data['fetchedAt'])
+        return dict(id=team, name=data['name'], last=self.add_box_score(completed[-1], league) if completed else None,
+                    next=upcoming[0] if upcoming else None, live=self.add_box_score(live, league), stale=stale, fetchedAt=data['fetchedAt'])
 
     def sports(self, params):
         league = params.get('league', 'nhl')
