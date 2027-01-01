@@ -13,7 +13,9 @@ class LocalAITests(unittest.TestCase):
     def example(self):
         return {'summary': ['The article reports a debate.'], 'claims': ['Officials proposed a change.'],
                 'leaning': 'left', 'rationale': 'The wording favors one side.',
-                'evidence': [{'quote': 'a disastrous policy', 'explanation': 'An evaluative description.'}],
+                'political_context': {'article':'The article describes a policy debate.','supplied':'No recent context supplied.','unknowns':'The current coalition is not established.'},
+                'partisan_alignment': {'stance':'critical','target':'The government','rationale':'The text criticizes the policy.'},
+                'evidence': [{'quote': 'a disastrous policy', 'explanation': 'An evaluative description.', 'supports':'both'}],
                 'limitations': ['This is an assessment of framing, not verification.']}
 
     def test_quotes_must_match_and_labels_require_evidence(self):
@@ -171,3 +173,47 @@ class LocalAITests(unittest.TestCase):
                 local_ai.analyze({**data, 'model': 'missing'}, server.cached)
             with self.assertRaises(ValueError):
                 local_ai.analyze({**data, 'text': 'too short'}, server.cached)
+
+
+class ComparativeAnalysisTests(unittest.TestCase):
+    example = LocalAITests.example
+    def test_policy_and_partisan_evidence_are_checked_independently(self):
+        value=self.example()
+        value['evidence'][0]['supports']='partisan'
+        result=local_ai.clean_result(value,'They called it a disastrous policy.','pasted')
+        self.assertEqual(result['leaning'],'unclear')
+        self.assertEqual(result['partisan_alignment']['stance'],'critical')
+        value['evidence'][0]['supports']='policy'
+        result=local_ai.clean_result(value,'They called it a disastrous policy.','pasted')
+        self.assertEqual(result['leaning'],'left')
+        self.assertEqual(result['partisan_alignment']['stance'],'unclear')
+
+    def test_context_notes_cannot_supply_article_evidence(self):
+        result=local_ai.clean_result(self.example(),'The minister announced a proposal.','pasted',{'text':'a disastrous policy'})
+        self.assertEqual(result['leaning'],'unclear')
+        self.assertEqual(result['partisan_alignment']['stance'],'unclear')
+        self.assertIn('not been independently verified',result['limitations'][-1])
+        rss=local_ai.clean_result(self.example(),'a disastrous policy','rss')
+        self.assertEqual(rss['partisan_alignment']['stance'],'unclear')
+
+    def test_recent_context_changes_cache_and_rejects_bad_inputs(self):
+        data=dict(model='qwen3:4b',text='They called it a disastrous policy. '*15,title='Policy debate',kind='pasted',context='UK politics')
+        response={'message':{'content':json.dumps(self.example())}}
+        installed={'models':[{'name':'qwen3:4b','digest':'one'}]}
+        with tempfile.TemporaryDirectory() as directory, patch.object(server,'STATE',Path(directory)), patch.object(local_ai,'models',return_value=installed), patch.object(local_ai,'ollama',return_value=response) as call:
+            a=local_ai.analyze(data,server.cached)
+            recent={'text':'Recent coalition summary.','source':'Example source','date':'2027-01-01'}
+            b=local_ai.analyze({**data,'recent_context':recent},server.cached)
+            self.assertFalse(b['cached'])
+            self.assertEqual(b['recentContext'],recent)
+            self.assertEqual(call.call_count,2)
+            payload=json.loads(call.call_args.args[1]['messages'][1]['content'])
+            self.assertEqual(payload['recent_context'],recent)
+            c=local_ai.analyze({**data,'recent_context':recent},server.cached)
+            self.assertTrue(c['cached'])
+            for invalid in [{'text':'x'*4001},{'date':'2027-02-30'},'not an object']:
+                with self.assertRaises(ValueError):local_ai.analyze({**data,'recent_context':invalid},server.cached)
+
+    def test_invalid_context_alignment_and_evidence_axis_are_rejected(self):
+        for change in [{'political_context':{}},{'partisan_alignment':{'stance':'left'}},{'evidence':[{'quote':'a disastrous policy','explanation':'Text','supports':'publication reputation'}]}]:
+            with self.assertRaises(ValueError):local_ai.clean_result({**self.example(),**change},'a disastrous policy','pasted')

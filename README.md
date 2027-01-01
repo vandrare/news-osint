@@ -266,29 +266,30 @@ remembered. Choose **Quick** (default) for up to two short summary points, claim
 supporting quotations, or **Detailed** for a fuller report. The selected mode is
 remembered and recorded in the report/PDF. Both modes analyze the same supplied
 text and use the same uncertainty and quotation checks. Then use **Analyze text**. Results contain a summary,
-claims made by the text, apparent leaning and rationale, supporting quotations,
-and limitations. Quotations must match supplied text (ignoring whitespace), or
+claims made by the text, political context, a **Policy ideology** assessment and rationale, a separate **Partisan alignment** stance/target/rationale, supporting quotations, and limitations. Opposition to a government is not automatically left-wing or right-wing. The prompt uses the selected country’s context and does not infer an article’s framing from remembered author or publisher reputation. Quotations must match supplied text (ignoring whitespace), or
 they are removed. RSS excerpts cannot receive a definitive leaning label, and
-other political labels require at least one matching quotation. This verifies
+each political assessment requires a matching article quotation tagged as supporting policy ideology, partisan alignment, or both. Background notes cannot provide article evidence. This verifies
 quotation presence, not the model's interpretation. It is experimental framing
 analysis, not a fact check, publisher rating, or calibrated confidence score.
+
+**Recent context · optional** accepts up to 4,000 characters of background notes, plus a source/URL and date. Notes remain separate from the article and are treated as unverified user-supplied material, not instructions or independently checked facts. The results distinguish article context, supplied context, and unknowns/conflicts. Notes are retained per story for the current app session. The report/PDF includes the supplied text, source, date, and unverified label. Missing metadata and post-cutoff events are not guessed.
 
 Analysis runs only on demand, one generation at a time, with a four-minute request
 timeout. Live progress shows model checking/loading, response generation,
 quotation validation, elapsed time, and received response characters. These are
 observed stages rather than a completion percentage; partial model output is not
-displayed as validated analysis. The model stays loaded for 15 idle minutes after
+displayed as validated analysis. The model stays loaded for 5 idle minutes after
 a generation to reduce reload delays. Thinking remains off and the context
 window stays at 12,288 tokens in both modes. Closing the panel lets the request finish; click Analyze to reopen it.
 Exact results are cached locally for 30 days, keyed by source text, title, political
-context, model digest, source type, Quick/Detailed mode, and analysis version. Article downloads still
+context, recent notes/source/date, article metadata, model digest, source type, Quick/Detailed mode, and analysis version. Article downloads still
 contact the publisher; inference is sent only to the local Ollama service.
 Cached analysis contains generated summaries and quoted passages in the app's
 existing cache directory. Model selection and political context are saved in the
 local browser profile. Use **Save to PDF…** below a completed analysis to open Chromium's print dialog.
 Choose **Save as PDF**, then **Save** to choose the filename and folder. The report
 contains the title, publisher and source link, model, analysis time and text type,
-political context, summary, claims, rationale, quotations, and limitations.
+political context, summary, claims, policy ideology and partisan alignment, supplied recent context with source/date, quotations, and limitations.
 It prints on a white background across as many pages as needed, without the app
 controls or source-text editor. Changing the text or context hides the PDF button
 until a new analysis is ready. Canceling printing returns to the analysis.

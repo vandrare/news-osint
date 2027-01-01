@@ -117,6 +117,7 @@ function openAnalysis(item){
   $('analysis-model').textContent='Local model: '+(state.aiModel||'Select one in Local AI settings');
   $('analysis-mode').value=readStore('news-osint.ai-mode','quick')==='detailed'?'detailed':'quick';
   restorePoliticalContext(readStore('news-osint.ai-context',politicalContexts.auto));
+  const recent=state.recentContexts?.[item.id]||{};for(const key of ['text','source','date'])$('analysis-recent-'+key).value=recent[key]||'';
   invalidateAnalysis();$('analysis-text').value='';$('analysis-kind').value='extracted';
   $('analysis-rss').disabled=!(item.summary||'').trim();analysisTextChanged();
   $('analysis-dialog').showModal();loadAnalysisText();
@@ -126,10 +127,15 @@ function renderAnalysis(data){
   out.append(make('p',`${data.model} · ${data.mode==='quick'?'Quick':'Detailed'} · ${data.kind==='rss'?'RSS excerpt':data.kind==='extracted'?'Extracted page text':'Pasted / edited text'} · ${data.characters.toLocaleString()} characters · ${new Date(data.analyzedAt*1000).toLocaleString()} · generated in ${data.seconds}s`,'analysis-meta'));
   function list(title,items){out.append(make('h3',title));const ul=make('ul');for(const text of items)ul.append(make('li',text));out.append(ul);}
   list('Summary',data.summary);list('Claims made by the text — unverified',data.claims);
-  out.append(make('h3','Apparent leaning: '+data.leaning),make('p','Context: '+data.context),make('p',data.rationale));
+  out.append(make('h3','Political context'),make('p','Selected context: '+data.context));
+  const backdrop=data.political_context;if(backdrop){out.append(make('p','From the article: '+backdrop.article),make('p','From supplied context: '+backdrop.supplied),make('p','Unknowns / conflicts: '+backdrop.unknowns));}
+  out.append(make('h3','Policy ideology: '+data.leaning),make('p',data.rationale));
+  const partisan=data.partisan_alignment;if(partisan)out.append(make('h3','Partisan alignment: '+partisan.stance),make('p','Target: '+partisan.target),make('p',partisan.rationale));
+  const recent=data.recentContext;
+  if(recent?.text){const notes=make('section',undefined,'analysis-context-note');notes.append(make('h3','Additional context supplied — unverified'),make('p',recent.text));if(recent.source){const source=make('p','Source: ');source.append(link(recent.source,recent.source));notes.append(source);}if(recent.date)notes.append(make('p','Context date: '+recent.date));out.append(notes);}
   out.append(make('h3','Supporting quotations'));
   if(!data.evidence.length)out.append(make('p','No matching supporting quotations were returned.'));
-  for(const entry of data.evidence){const quote=make('blockquote');quote.append(make('q',entry.quote),make('p',entry.explanation));out.append(quote);}
+  for(const entry of data.evidence){const quote=make('blockquote');quote.append(make('q',entry.quote),make('p',entry.explanation),make('small','Supports: '+(entry.supports==='both'?'policy ideology and partisan alignment':entry.supports==='partisan'?'partisan alignment':'policy ideology')));out.append(quote);}
   list('Limitations',data.limitations);
   state.analysisReport={title:state.analysisItem.title,source:state.analysisItem.source,url:$('analysis-url').value,data};
   $('analysis-export').hidden=false;
@@ -171,6 +177,7 @@ $('analysis-mode').addEventListener('change',invalidateAnalysis);
 $('analysis-kind').addEventListener('change',invalidateAnalysis);
 $('analysis-context').addEventListener('change',()=>{$('analysis-custom-context').hidden=$('analysis-context').value!=='custom';invalidateAnalysis();});
 $('analysis-context-custom').addEventListener('input',invalidateAnalysis);
+for(const key of ['text','source','date'])$('analysis-recent-'+key).addEventListener('input',()=>{invalidateAnalysis();if(state.analysisItem){state.recentContexts??={};state.recentContexts[state.analysisItem.id]=Object.fromEntries(['text','source','date'].map(k=>[k,$('analysis-recent-'+k).value]));}});
 $('analysis-text').addEventListener('input',()=>{invalidateAnalysis();$('analysis-kind').value='pasted';$('analysis-source-note').textContent='Edited or pasted text; check that it includes the article material you want assessed.';analysisTextChanged();});
 async function loadAnalysisText(){
   const token=state.analysisToken,request=state.extractRequest=(state.extractRequest||0)+1,originalText=$('analysis-text').value;state.extracting=true;const button=$('analysis-extract');button.disabled=true;$('analysis-source-note').textContent='Fetching article text…';
@@ -193,7 +200,7 @@ $('analysis-run').addEventListener('click',async()=>{
     $('analysis-status').textContent=`${labels[progress.stage]||'Analyzing locally'} · ${seconds}s elapsed`+(progress.characters?` · ${progress.characters.toLocaleString()} response characters received`:'')+'. You can close and reopen this panel while it runs.';
   }
   showProgress();const ticker=setInterval(showProgress,1000);
-  try{const data=await streamAnalysis({model:state.aiModel,title:state.analysisItem.title,text,kind:$('analysis-kind').value,context,mode},event=>{progress=event;showProgress();});clearInterval(ticker);renderAnalysis(data);$('analysis-status').textContent=data.cached?'Loaded saved analysis.':`Analysis ready in ${data.seconds}s. Matching requests reuse saved results for up to 30 days.`;}
+  try{const data=await streamAnalysis({model:state.aiModel,title:state.analysisItem.title,text,kind:$('analysis-kind').value,context,mode,publication:state.analysisItem.source||'',published:state.analysisItem.published||'',recent_context:{text:$('analysis-recent-text').value.trim(),source:$('analysis-recent-source').value.trim(),date:$('analysis-recent-date').value}},event=>{progress=event;showProgress();});clearInterval(ticker);renderAnalysis(data);$('analysis-status').textContent=data.cached?'Loaded saved analysis.':`Analysis ready in ${data.seconds}s. Matching requests reuse saved results for up to 30 days.`;}
 
   catch(error){$('analysis-status').textContent=error.message;}finally{clearInterval(ticker);state.analysisBusy=false;controls.forEach(el=>el.disabled=false);$('analysis-extract').disabled=!!state.extracting;$('analysis-rss').disabled=!(state.analysisItem.summary||'').trim();}
 });

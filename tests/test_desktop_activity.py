@@ -42,7 +42,9 @@ class DesktopActivityTests(unittest.TestCase):
                     title='Bridge repairs', text='The city council approved bridge repairs. ' * 10,
                     context='Local US politics')
         output = dict(summary=['Repairs were approved.'], claims=[], leaning='not applicable',
-                      rationale='Municipal reporting.', evidence=[], limitations=['Unverified claims.'])
+                      rationale='Municipal reporting.', evidence=[], limitations=['Unverified claims.'],
+                      political_context=dict(article='Bridge repairs were approved.',supplied='None supplied.',unknowns='No political dispute established.'),
+                      partisan_alignment=dict(stance='not applicable',target='Not established',rationale='No partisan framing.'))
         with tempfile.TemporaryDirectory() as directory, patch.object(server, 'STATE', Path(directory)), \
                 patch.object(local_ai, 'models', return_value={'models':[dict(name='qwen3:4b',digest='abc')]}), \
                 patch.object(local_ai, 'ollama') as call:
