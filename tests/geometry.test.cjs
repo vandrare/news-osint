@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {validBounds,fitBounds}=require('../reader/geometry.cjs');
+const {validBounds,fitBounds,centeredBounds}=require('../reader/geometry.cjs');
 const primary={x:0,y:30,width:1920,height:1050};
 test('restore an existing window without moving it',()=>{
   const saved={x:130,y:110,width:860,height:640};
@@ -21,4 +21,13 @@ test('ignore corrupt settings and fit oversized windows',()=>{
   const result=fitBounds({x:0,y:0,width:5000,height:4000},[primary],primary);
   assert.ok(result.width<primary.width && result.height<primary.height);
   assert.equal(fitBounds(null,[primary],primary).width,1000);
+});
+
+test('reader opens centered and ignores saved position while retaining size',()=>{
+  const saved={x:7,y:300,width:800,height:600};
+  assert.deepEqual(centeredBounds(saved,primary),{x:560,y:255,width:800,height:600});
+  const small={x:-1280,y:0,width:1280,height:720};
+  const fitted=centeredBounds({x:4000,y:100,width:1600,height:1000},small);
+  assert.equal(fitted.x,small.x+(small.width-fitted.width)/2);
+  assert.equal(fitted.y,small.y+(small.height-fitted.height)/2);
 });

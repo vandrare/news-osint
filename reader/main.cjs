@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
-const {validBounds,fitBounds} = require('./geometry.cjs');
+const {validBounds,centeredBounds} = require('./geometry.cjs');
 
 app.setName('news-osint-reader');
 const statePath = process.env.NEWS_OSINT_READER_STATE || path.join(os.homedir(), '.local/state/news-osint/reader');
@@ -16,7 +16,7 @@ if (!ownInstance) app.quit();
 
 let win, article, theme, themeKey = '', cssKey, pendingUrl;
 let currentError = '', shellReady = false;
-let savedGeometryKey = '', restoringGeometry = false;
+let savedGeometryKey = '';
 const geometryPath = path.join(statePath,'window.json');
 const BAR = 36;
 function hyprClient() {
@@ -27,7 +27,7 @@ function hyprClient() {
   } catch { return null; }
 }
 function saveGeometry() {
-  if (!win || win.isDestroyed() || win.isMinimized() || restoringGeometry) return;
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
   const client = hyprClient();
   // Hyprland can report a floating window as maximized to its Wayland client.
   if (client ? (!client.floating || client.fullscreen) : (win.isMaximized() || win.isFullScreen())) return;
@@ -38,21 +38,6 @@ function saveGeometry() {
   if (key===savedGeometryKey) return;
   try { fs.writeFileSync(geometryPath+'.tmp',key);fs.renameSync(geometryPath+'.tmp',geometryPath);savedGeometryKey=key; }
   catch { /* A read-only state directory must not prevent article reading. */ }
-}
-function restoreHyprGeometry(bounds, attempts=0) {
-  if (!win || win.isDestroyed()) return;
-  const client = hyprClient();
-  if (!client && attempts<50) {setTimeout(()=>restoreHyprGeometry(bounds,attempts+1),10);return;}
-  if (client && /^0x[0-9a-f]+$/i.test(client.address)) {
-    const target = `window="address:${client.address}"`;
-    try {
-      execFileSync('hyprctl',['dispatch',`hl.dsp.window.set_prop({${target},prop="no_anim",value="1"})`],{timeout:1000});
-      if (!client.floating) execFileSync('hyprctl',['dispatch',`hl.dsp.window.float({${target},action="enable"})`],{timeout:1000});
-      execFileSync('hyprctl',['dispatch',`hl.dsp.window.resize({${target},x=${bounds.width},y=${bounds.height},relative=false})`],{timeout:1000});
-      execFileSync('hyprctl',['dispatch',`hl.dsp.window.move({${target},x=${bounds.x},y=${bounds.y},relative=false})`],{timeout:1000});
-    } catch { /* Other compositors continue using Electron's native restoration. */ }
-  }
-  setTimeout(()=>{restoringGeometry=false;saveGeometry();},350);
 }
 function webUrl(value) {
   try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; }
@@ -120,8 +105,7 @@ function createWindow() {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   let saved;
   try { saved=JSON.parse(fs.readFileSync(geometryPath,'utf8')); } catch { /* First launch. */ }
-  const bounds=fitBounds(saved,screen.getAllDisplays().map(display=>display.workArea),area);
-  restoringGeometry=true;
+  const bounds=centeredBounds(saved,area);
   win = new BrowserWindow({...bounds,
     minWidth:480,minHeight:360,frame:false,resizable:true,show:false,title:'News-OSINT Reader',
     backgroundColor:theme.accent,autoHideMenuBar:true,icon:path.join(__dirname,'../static/icon.svg'),
@@ -137,7 +121,7 @@ function createWindow() {
   session.on('will-download',event=>event.preventDefault());
   win.contentView.addChildView(article); layout();
   win.on('resize',layout);
-  win.on('close',()=>{restoringGeometry=false;saveGeometry();});
+  win.on('close',saveGeometry);
   win.on('move',saveGeometry);
   const geometryTimer=setInterval(saveGeometry,1500);geometryTimer.unref();
   win.on('closed',()=>clearInterval(geometryTimer));
@@ -169,7 +153,7 @@ function createWindow() {
     else if(action==='external') {const url=webUrl(contents.getURL())||pendingUrl;if(url)shell.openExternal(url).catch(()=>{});}
   });
   win.loadURL(pathToFileURL(path.join(__dirname,'reader.html')).href).then(()=>{
-    if(win&&!win.isDestroyed()){shellReady=true;win.show();restoreHyprGeometry(bounds);win.focus();}
+    if(win&&!win.isDestroyed()){shellReady=true;win.show();win.focus();}
   });
   if(pendingUrl)navigate(pendingUrl);
 }

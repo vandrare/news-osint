@@ -17,4 +17,9 @@ function fitBounds(saved, areas, fallback) {
     y:Math.round(Math.max(area.y,Math.min(y,area.y+area.height-height))),width,height};
 }
 
-module.exports = {validBounds,fitBounds};
+function centeredBounds(saved, area) {
+  const fitted=fitBounds(validBounds(saved)?{...saved,x:area.x,y:area.y}:null,[area],area);
+  return {...fitted,x:Math.round(area.x+(area.width-fitted.width)/2),y:Math.round(area.y+(area.height-fitted.height)/2)};
+}
+
+module.exports = {validBounds,fitBounds,centeredBounds};

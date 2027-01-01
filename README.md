@@ -35,7 +35,7 @@ NHL, NFL, and MLB scores use public ESPN endpoints without keys. Each league dis
 - Feed-supplied thumbnails appear to the left of story text with 15px spacing; missing or failed images leave a text-only story.
 - 16px headlines and scrollbars that follow the current Omarchy palette.
 - Select text in a headline or excerpt to search Wikipedia, find map matches, or search news.
-- Floating, frameless article reader with a single startup show, nonanimated Hyprland geometry restoration, remembered size and position, back/forward, reload, close, and open-in-browser controls.
+- Floating, frameless article reader with a single startup show, centered nonanimated opening, remembered size, back/forward, reload, close, and open-in-browser controls.
 - Selectable StarDock-style overview (default) or detailed map, both following Omarchy's palette, with country names hidden and city labels retained.
 - News and Wikipedia search tabs; look up people, organizations, events, and subjects, then search news about the selected topic.
 - Wikipedia place search, latitude/longitude navigation, Wikipedia/Wikidata profiles, infobox facts, and expandable article sections beneath the map.
@@ -160,7 +160,7 @@ or status bar. Drag the narrow control strip to move it; resize the window edges
 Escape or Ctrl+W closes it. Alt+Left/Right navigates history and Ctrl+R reloads.
 **Open in browser** remains available for normal browsing. Publisher styling,
 cookie prompts, sign-ins, and paywalls remain in effect; only scrollbars are themed.
-Size and position are remembered across closes in `reader/window.json` inside
+The reader opens centered without animation or post-opening moves/resizes. Size preferences are stored in `reader/window.json` inside
 the app's state directory. A disconnected display falls back to a visible area.
 
 The reader uses the installed system Electron and a separate browser session in
