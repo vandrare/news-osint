@@ -28,3 +28,7 @@ body[data-weather-icons=colorful] .weather-icon-snow{stroke:#79d5ed}
 body[data-weather-icons=colorful] .weather-icon-fog{stroke:#a7bbc7}
 body[data-weather-icons=colorful] .weather-icon-lightning{stroke:#efb52b;fill:#ffd45a}
 body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7}
+
+.news-thumbnail{float:left;width:120px;height:90px;object-fit:cover;margin:0 15px 15px 15px;border-radius:4px;background:var(--panel)}
+.daily-story,.story{display:flow-root}.daily-story .daily-byline,.story .story-meta{margin-top:0}.daily-story-actions,.story-actions{clear:both}.daily-lead .news-thumbnail{width:180px;height:120px}.daily-story h2,.daily-story h3{margin-top:0}
+@media(max-width:760px){#daily-news-body{grid-template-columns:1fr}.daily-story:not(.daily-lead) .news-thumbnail{width:100px;height:75px}.daily-lead .news-thumbnail{width:120px;height:90px}.story .news-thumbnail{width:100px;height:75px}}

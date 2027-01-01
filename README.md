@@ -32,9 +32,10 @@ NHL, NFL, and MLB scores use public ESPN endpoints without keys. Each league dis
 - Headline and publisher excerpt search with phrases, implicit AND, OR, and -exclusions.
 - Publication date and source filters; saved searches and optional auto refresh.
 - Manual Google News research links and CSV export.
+- Feed-supplied thumbnails appear to the left of story text with 15px spacing; missing or failed images leave a text-only story.
 - 16px headlines and scrollbars that follow the current Omarchy palette.
 - Select text in a headline or excerpt to search Wikipedia, find map matches, or search news.
-- Floating, frameless article reader with remembered size and position, back/forward, reload, close, and open-in-browser controls.
+- Floating, frameless article reader with a single startup show, nonanimated Hyprland geometry restoration, remembered size and position, back/forward, reload, close, and open-in-browser controls.
 - Selectable StarDock-style overview (default) or detailed map, both following Omarchy's palette, with country names hidden and city labels retained.
 - News and Wikipedia search tabs; look up people, organizations, events, and subjects, then search news about the selected topic.
 - Wikipedia place search, latitude/longitude navigation, Wikipedia/Wikidata profiles, infobox facts, and expandable article sections beneath the map.

@@ -157,6 +157,44 @@ def plain(value):
     return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]*>', ' ', value or ''))).strip()
 
 
+def feed_thumbnail(item, base_url):
+    candidates = []
+    for element in item.iter():
+        tag = element.tag.rsplit('}', 1)[-1]
+        kind = element.get('type', '')
+        if tag == 'img':
+            candidates.append(element.get('src'))
+        if tag == 'thumbnail' or (tag in ('content', 'enclosure', 'link') and
+                (kind.startswith('image/') or element.get('medium') == 'image')):
+            candidates.append(element.get('url') or element.get('href'))
+    class Images(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag != 'img':
+                return
+            attrs = dict(attrs)
+            if any(str(attrs.get(size, '')).isdigit() and int(attrs[size]) <= 2 for size in ('width', 'height')):
+                return
+            candidates.append(attrs.get('src') or attrs.get('data-src'))
+    parser = Images()
+    for element in item:
+        if element.tag.rsplit('}', 1)[-1] in ('description', 'summary', 'content', 'encoded'):
+            try:
+                parser.feed(''.join(element.itertext()))
+            except Exception:
+                pass
+    for value in candidates:
+        if not value:
+            continue
+        try:
+            url = urllib.parse.urljoin(base_url, value.strip())
+            parsed = urllib.parse.urlsplit(url)
+            if len(url) <= 4000 and parsed.scheme in ('http', 'https') and parsed.hostname and not parsed.username and not parsed.password:
+                return url
+        except ValueError:
+            pass
+    return None
+
+
 def parse_feed(data, key, source=None):
     root = ET.fromstring(data)
     source = source or dict(id=key, name=FEEDS[key][0], url=FEEDS[key][1])
@@ -201,7 +239,7 @@ def parse_feed(data, key, source=None):
         items.append(dict(id=hashlib.sha256(url.encode()).hexdigest()[:16], title=title,
                           url=url, summary='' if google else plain(text(item, 'summary') or text(item, 'description') or text(item, 'content') or text(item, 'encoded'))[:1400],
                           source=publisher, via='Google News' if google else None,
-                          sourceId=key, published=published, timestamp=timestamp))
+                          sourceId=key, published=published, timestamp=timestamp, thumbnail=feed_thumbnail(item, url)))
     return {'items': items, 'fetchedAt': time.time()}
 
 
@@ -223,7 +261,7 @@ def load_feed(key, url=None, source=None):
         url = url or source['url']
         original = key in FEEDS and source['name'] == FEEDS[key][0] and source['url'] == FEEDS[key][1]
         cache_key = 'feed:' + key + (':' + url if key == 'google' else '') if original else 'custom-feed:' + key + ':' + source['name'] + ':' + url
-        value, stale = cached(cache_key, 300, lambda: parse_feed(fetch(url), key, source), stale=True)
+        value, stale = cached('thumbnails:v1:' + cache_key, 300, lambda: parse_feed(fetch(url), key, source), stale=True)
         return value['items'], dict(id=key, name=source['name'], status='cached' if stale else 'ok',
                                    fetchedAt=value['fetchedAt'], count=len(value['items']))
     except Exception as exc:
@@ -687,7 +725,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-cache')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; frame-src https://embed.windy.com; worker-src blob: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; connect-src 'self' https://tiles.openfreemap.org; frame-src https://embed.windy.com; worker-src blob: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 

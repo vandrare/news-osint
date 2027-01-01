@@ -15,7 +15,7 @@ const ownInstance = app.requestSingleInstanceLock();
 if (!ownInstance) app.quit();
 
 let win, article, theme, themeKey = '', cssKey, pendingUrl;
-let currentError = '';
+let currentError = '', shellReady = false;
 let savedGeometryKey = '', restoringGeometry = false;
 const geometryPath = path.join(statePath,'window.json');
 const BAR = 36;
@@ -42,10 +42,11 @@ function saveGeometry() {
 function restoreHyprGeometry(bounds, attempts=0) {
   if (!win || win.isDestroyed()) return;
   const client = hyprClient();
-  if (!client && attempts<12) {setTimeout(()=>restoreHyprGeometry(bounds,attempts+1),100);return;}
+  if (!client && attempts<50) {setTimeout(()=>restoreHyprGeometry(bounds,attempts+1),10);return;}
   if (client && /^0x[0-9a-f]+$/i.test(client.address)) {
     const target = `window="address:${client.address}"`;
     try {
+      execFileSync('hyprctl',['dispatch',`hl.dsp.window.set_prop({${target},prop="no_anim",value="1"})`],{timeout:1000});
       if (!client.floating) execFileSync('hyprctl',['dispatch',`hl.dsp.window.float({${target},action="enable"})`],{timeout:1000});
       execFileSync('hyprctl',['dispatch',`hl.dsp.window.resize({${target},x=${bounds.width},y=${bounds.height},relative=false})`],{timeout:1000});
       execFileSync('hyprctl',['dispatch',`hl.dsp.window.move({${target},x=${bounds.x},y=${bounds.y},relative=false})`],{timeout:1000});
@@ -104,7 +105,7 @@ function navigate(url) {
   pendingUrl = safe; currentError = ''; article.setVisible(true);
   article.webContents.loadURL(safe).catch(()=>{});
   if (win.isMinimized()) win.restore();
-  win.show(); win.focus(); sendState();
+  if(shellReady){if(!win.isVisible())win.show();win.focus();}sendState();
 }
 function keyboard(event, input) {
   if (input.type !== 'keyDown') return;
@@ -115,7 +116,7 @@ function keyboard(event, input) {
   else if (input.alt && input.key === 'ArrowRight' && article.webContents.navigationHistory.canGoForward()) { event.preventDefault(); article.webContents.navigationHistory.goForward(); }
 }
 function createWindow() {
-  theme = readTheme(); themeKey = JSON.stringify(theme);
+  shellReady=false;theme = readTheme(); themeKey = JSON.stringify(theme);
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   let saved;
   try { saved=JSON.parse(fs.readFileSync(geometryPath,'utf8')); } catch { /* First launch. */ }
@@ -136,7 +137,6 @@ function createWindow() {
   session.on('will-download',event=>event.preventDefault());
   win.contentView.addChildView(article); layout();
   win.on('resize',layout);
-  win.once('ready-to-show',()=>win.show());
   win.on('close',()=>{restoringGeometry=false;saveGeometry();});
   win.on('move',saveGeometry);
   const geometryTimer=setInterval(saveGeometry,1500);geometryTimer.unref();
@@ -169,7 +169,7 @@ function createWindow() {
     else if(action==='external') {const url=webUrl(contents.getURL())||pendingUrl;if(url)shell.openExternal(url).catch(()=>{});}
   });
   win.loadURL(pathToFileURL(path.join(__dirname,'reader.html')).href).then(()=>{
-    if(win&&!win.isDestroyed()){win.show();restoreHyprGeometry(bounds);}
+    if(win&&!win.isDestroyed()){shellReady=true;win.show();restoreHyprGeometry(bounds);win.focus();}
   });
   if(pendingUrl)navigate(pendingUrl);
 }

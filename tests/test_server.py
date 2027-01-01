@@ -237,3 +237,21 @@ class NewsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class FeedThumbnailTests(unittest.TestCase):
+    def test_media_thumbnail_and_image_enclosure(self):
+        xml=b'''<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>Story</title><link>https://example.org/story</link><media:thumbnail url="https://example.org/photo.jpg"/></item></channel></rss>'''
+        self.assertEqual(server.parse_feed(xml,'bbc')['items'][0]['thumbnail'],'https://example.org/photo.jpg')
+        xml=xml.replace(b'<media:thumbnail url="https://example.org/photo.jpg"/>',b'<enclosure type="image/jpeg" url="/cover.jpg"/>')
+        self.assertEqual(server.parse_feed(xml,'bbc')['items'][0]['thumbnail'],'https://example.org/cover.jpg')
+
+    def test_html_image_relative_url_and_tracking_pixel(self):
+        xml=b'''<rss><channel><item><title>Story</title><link>https://example.org/news/story</link><description>&lt;img src="pixel.gif" width="1" height="1"&gt;&lt;img src="../photo.jpg"&gt;Excerpt</description></item></channel></rss>'''
+        result=server.parse_feed(xml,'bbc')['items'][0]
+        self.assertEqual(result['thumbnail'],'https://example.org/photo.jpg')
+        self.assertEqual(result['summary'],'Excerpt')
+
+    def test_unsafe_and_missing_images(self):
+        for image in ('javascript:alert(1)','data:image/svg+xml,test','https://user:pass@example.org/image.jpg',''):
+            xml=f'<rss><channel><item><title>Story</title><link>https://example.org/story</link><enclosure type="image/jpeg" url="{image}"/></item></channel></rss>'
+            self.assertIsNone(server.parse_feed(xml.encode(),'bbc')['items'][0]['thumbnail'])

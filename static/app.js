@@ -1,4 +1,5 @@
 'use strict';
+import {storyThumbnail} from './story-media.mjs';
 import {createDaily} from './daily.mjs';
 import * as maplibregl from './vendor/maplibre-gl.mjs';
 import {groupCoverage,googleResearchQuery,exportOpml,importOpml} from './research-utils.mjs';
@@ -377,6 +378,7 @@ function makeStory(item) {
   const article=make('article',undefined,'story'+(state.selected===item.id?' selected':''));article.dataset.id=item.id;
   const meta=make('div',undefined,'story-meta');meta.append(make('span',item.source,'source-tag'));
   if(item.via)meta.append(make('span','via '+item.via));meta.append(make('span','·'),make('time',dateLabel(item.timestamp)));
+  const thumbnail=storyThumbnail(item);if(thumbnail)article.append(thumbnail);
   article.append(meta,make('h3',item.title,'research-text'));if(item.summary)article.append(make('p',item.summary,'research-text'));
   const actions=make('div',undefined,'story-actions');actions.append(button('Analyze',()=>openAnalysis(item)));actions.append(articleLink('Read article ↗',item.url));
   const external=link('Open in browser ↗',item.url);external.className='external-story-link';actions.append(external);
