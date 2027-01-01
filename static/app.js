@@ -1,4 +1,5 @@
 'use strict';
+import {createDaily} from './daily.mjs';
 import * as maplibregl from './vendor/maplibre-gl.mjs';
 import {groupCoverage,googleResearchQuery,exportOpml,importOpml} from './research-utils.mjs';
 import {MAP_STYLE_URL,mapMode,buildMapStyle} from './map-styles.mjs';
@@ -204,9 +205,9 @@ state.activeMarkerId=null;
 state.restoringWorkspace=true;
 state.bookmarks=readStore('news-osint.bookmarks',{});state.view=workspace.view==='saved'?'saved':'news';
 state.reference=workspace.reference||null;
-function storyById(id){return state.items.find(item=>item.id===id)||state.bookmarks[id]?.item;}
+function storyById(id){return daily.items.find(item=>item.id===id)||state.items.find(item=>item.id===id)||state.bookmarks[id]?.item;}
 function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=make('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function saveBookmarks(){writeStore('news-osint.bookmarks',state.bookmarks);$('saved-view').textContent='Saved'+(Object.keys(state.bookmarks).length?' ('+Object.keys(state.bookmarks).length+')':'');}
+function saveBookmarks(){daily?.clippings();writeStore('news-osint.bookmarks',state.bookmarks);$('saved-view').textContent='Saved'+(Object.keys(state.bookmarks).length?' ('+Object.keys(state.bookmarks).length+')':'');}
 function bookmarkDetails(item,record) {
   const details=make('details',undefined,'bookmark-notes');details.open=state.view==='saved';details.append(make('summary','Notes & references'));
   const label=make('label','Research notes');const note=make('textarea');note.rows=4;note.maxLength=10000;note.placeholder='What matters about this story?';note.value=record.note||'';note.addEventListener('input',()=>{record.note=note.value;saveBookmarks();});label.append(note);details.append(label);
@@ -261,6 +262,7 @@ async function settingsRequest(path,data) {
 }
 
 function renderSettingsSources() {
+  daily.sourceChoices();
   const list=$('settings-sources');list.replaceChildren();
   if(!state.sourceDraft.length)list.append(make('p','No sources in the list. Add a feed below.','muted'));
   for(const source of state.sourceDraft) {
@@ -290,13 +292,13 @@ async function openSettings() {
     $('marker-style-choice').value=state.markerStyle;
     $('marker-size-choice').value=state.markerSize;
     renderAIModels();
-    $('settings-status').textContent='';$('add-feed-form').reset();$('settings-dialog').showModal();
+    daily.prepareSettings();$('settings-status').textContent='';$('add-feed-form').reset();$('settings-dialog').showModal();
   } catch(error){toast(error.message);}
   finally{$('settings-open').disabled=false;}
 }
 
 async function saveSettings() {
-  for(const input of document.querySelectorAll('.source-editor input:not([type=checkbox])'))if(!input.reportValidity())return;
+  for(const input of document.querySelectorAll('.source-editor input:not([type=checkbox])'))if(!input.checkValidity()){daily.tab('news');input.reportValidity();return;}
   const previous=new Set((state.sources||[]).filter(s=>s.enabled).map(s=>s.id));
   const selected=new Set(filters().sources.split(','));$('settings-save').disabled=true;$('settings-status').textContent='Saving…';
   try {
@@ -308,7 +310,7 @@ async function saveSettings() {
     state.markerStyle=$('marker-style-choice').value;state.markerSize=$('marker-size-choice').value;
     writeStore('news-osint.marker-options',{style:state.markerStyle,size:state.markerSize});updateMarkerAppearance();
     state.aiModel=$('ai-model').value;writeStore('news-osint.ai-model',state.aiModel);
-    $('settings-dialog').close();toast('Settings saved.');if(sourcesChanged)loadNews();
+    daily.saveSettings();writeStore('news-osint.ai-context',politicalContexts[$('daily-ai-context').value]);$('settings-dialog').close();toast('Settings saved.');if(sourcesChanged&&state.appView==='desk')loadNews();
   } catch(error){$('settings-status').textContent=error.message;}
   finally{$('settings-save').disabled=false;}
 }
@@ -719,7 +721,7 @@ $('opml-file').addEventListener('change',async()=>{const file=$('opml-file').fil
   catch(error){$('settings-status').textContent=error.message;}finally{$('opml-file').value='';}
 });
 $('export-opml').addEventListener('click',()=>download('news-osint-feeds.opml',exportOpml(state.sourceDraft),'application/xml'));
-$('saved-view').addEventListener('click',()=>setView(state.view==='saved'?'news':'saved'));
+$('saved-view').addEventListener('click',()=>{showAppView('desk');setView(state.view==='saved'?'news':'saved');});
 $('view-news').addEventListener('click',()=>setView('news'));
 $('group-coverage').addEventListener('change',()=>{writeStore('news-osint.group-coverage',$('group-coverage').checked);renderStories();});
 $('export-research').addEventListener('click',()=>download('news-osint-research.json',JSON.stringify({version:1,bookmarks:state.bookmarks},null,2),'application/json'));
@@ -745,7 +747,7 @@ $('refresh-now').addEventListener('click', loadNews);
 $('place-form').addEventListener('submit', event => { event.preventDefault(); if ($('place-query').value.trim()) findPlaces($('place-query').value.trim()); });
 $('save-search').addEventListener('click', () => { const saved = readStore('news-osint.saved', []), entry = filters(); if (saved.some(x => JSON.stringify(x) === JSON.stringify(entry))) { toast('This search is already saved.'); return; } saved.push(entry); writeStore('news-osint.saved', saved); renderSaved(); toast('Search saved.'); });
 $('google').addEventListener('click', () => { let q = $('query').value.trim(); if (!q) { toast('Enter a topic to research in Google.'); return; } const hours = Number($('hours').value); if (hours) q += ' after:' + new Date(Date.now()-hours*3600000).toISOString().slice(0,10); window.open('https://www.google.com/search?' + new URLSearchParams({q,tbm:'nws'}), '_blank', 'noopener,noreferrer'); });
-$('refresh').addEventListener('change', () => { clearInterval(state.refreshTimer); const minutes = Number($('refresh').value); writeStore('news-osint.refresh', minutes); if (minutes) state.refreshTimer = setInterval(() => { if (!document.hidden) loadNews({background:true}); }, minutes*60000); });
+$('refresh').addEventListener('change', () => { clearInterval(state.refreshTimer); const minutes = Number($('refresh').value); writeStore('news-osint.refresh', minutes); if (minutes) state.refreshTimer = setInterval(() => { if (!document.hidden&&state.appView==='desk') loadNews({background:true}); }, minutes*60000); });
 $('world').addEventListener('click', () => state.map?.flyTo({center:[15,25],zoom:1.4}));
 $('toggle-left').addEventListener('click', () => { document.body.classList.remove('map-expanded'); $('expand-map').textContent = '⤢ Expand'; document.body.classList.toggle('hide-left'); });
 $('toggle-right').addEventListener('click', () => { document.body.classList.remove('map-expanded'); $('expand-map').textContent = '⤢ Expand'; document.body.classList.toggle('hide-right'); });
@@ -759,6 +761,10 @@ $('export').addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r=>r.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const a = make('a'); a.href = url; a.download = 'news-osint-' + new Date().toISOString().slice(0,10) + '.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
+const daily=createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,saveBookmarks,research:item=>{showAppView('desk');if(!state.items.some(i=>i.id===item.id))state.items.unshift(item);state.selected=item.id;setView('news');$('news-notice').hidden=false;$('news-notice').textContent='Selected from The Daily · '+item.title;}});
+function showAppView(view){state.appView=view;const isDaily=view==='daily';$('daily-view').hidden=!isDaily;$('workspace').hidden=isDaily;document.body.classList.toggle('daily-mode',isDaily);$('daily-view-open').setAttribute('aria-pressed',String(isDaily));$('desk-view-open').setAttribute('aria-pressed',String(!isDaily));writeStore('news-osint.app-view',view);daily.activate(isDaily);if(!isDaily){if(!state.map&&!state.mapStarting){state.mapStarting=true;loadTheme().then(initMap).finally(()=>state.mapStarting=false);}else requestAnimationFrame(()=>state.map.resize());if(!state.items.length)loadNews({background:true});}}
+$('daily-view-open').onclick=()=>showAppView('daily');$('desk-view-open').onclick=() =>showAppView('desk');$('daily-desk-open').onclick=()=>showAppView('desk');$('daily-saved-open').onclick=()=>{showAppView('desk');setView('saved');};
+$('copyright-year').textContent=new Date().getFullYear();
 restoreFilters(readStore('news-osint.filters', {})); renderSaved(); applyLayout();
 $('group-coverage').checked=readStore('news-osint.group-coverage',true);
 saveBookmarks();
@@ -780,7 +786,7 @@ window.addEventListener('offline',()=>{$('connection-status').textContent='Offli
 window.addEventListener('online',()=>{$('connection-status').textContent='Connection restored · refresh to check sources';});
 $('refresh').value = String(readStore('news-osint.refresh', 0)); $('refresh').dispatchEvent(new Event('change'));
 get('/api/health').then(data=>{$('app-version').textContent=data.version;}).catch(()=>{$('app-version').textContent='unavailable';});
-loadTheme().then(initMap); setInterval(loadTheme, 3000);
+loadTheme(); setInterval(loadTheme, 3000);
 syncAIModel();
-loadSources().then(()=>loadNews({background:true})).catch(error=>{if(state.view==='saved')renderStories();else $('stories').replaceChildren(empty('Could not load source settings.',error.message));$('stories').setAttribute('aria-busy','false');});
+loadSources().then(async()=>{await daily.start();showAppView(daily.prefs.startView==='last'?readStore('news-osint.app-view','daily'):daily.prefs.startView);}).catch(error=>{if(state.view==='saved')renderStories();else $('stories').replaceChildren(empty('Could not load source settings.',error.message));$('stories').setAttribute('aria-busy','false');});
 (async()=>{try{if(workspace.reference)await showReference(workspace.reference.pageid,workspace.reference.title,workspace.reference.context,workspace.reference.topic);}finally{state.restoringWorkspace=false;saveWorkspace();}})();

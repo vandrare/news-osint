@@ -1,0 +1,174 @@
+"""Public, cached weather and sports adapters for The Daily."""
+import datetime as dt
+import json
+import math
+from pathlib import Path
+import re
+import time
+import urllib.parse
+
+LEAGUES = {'nhl': ('hockey', 'NHL'), 'nfl': ('football', 'NFL'), 'mlb': ('baseball', 'MLB')}
+
+
+def coordinates(params):
+    try:
+        lat, lon = float(params['lat']), float(params['lon'])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError('Choose a weather location in Settings → General.') from None
+    if not math.isfinite(lat) or not math.isfinite(lon) or not -90 <= lat <= 90 or not -180 <= lon <= 180:
+        raise ValueError('Invalid weather coordinates.')
+    return lat, lon
+
+
+def safe_url(value):
+    if not isinstance(value, str):
+        return ''
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        return value if parsed.scheme in ('http', 'https') and parsed.hostname and not parsed.username and not parsed.password else ''
+    except ValueError:
+        return ''
+
+
+class DailyServices:
+    def __init__(self, fetch, cache):
+        self.fetch, self.cache = fetch, cache
+
+    def read_json(self, url):
+        return json.loads(self.fetch(url))
+
+    def defaults(self):
+        home = Path.home()
+        location = None
+        # Read only the weather plugin's location; do not change its settings.
+        for path in [home / '.local/state/omarchy/settings/weather.json', home / '.cache/omarchy/isobar/forecast.json']:
+            try:
+                value = json.loads(path.read_text())
+                candidate = value.get('location', value)
+                if 'latitude' in candidate and 'longitude' in candidate:
+                    lat, lon = coordinates({'lat': candidate['latitude'], 'lon': candidate['longitude']})
+                    location = dict(name=str(candidate.get('name') or candidate.get('place') or 'Home')[:180], lat=lat, lon=lon)
+                elif value.get('key'):
+                    lat, lon = coordinates(dict(zip(('lat', 'lon'), value['key'].split(','))))
+                    location = dict(name=str(value.get('place') or 'Home')[:180], lat=lat, lon=lon)
+                if location:
+                    break
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass
+        unit = 'imperial' if location and -170 <= location['lon'] <= -60 and 18 <= location['lat'] <= 72 else 'metric'
+        try:
+            settings = json.loads((home / '.config/omarchy/shell.json').read_text())
+            def find(value):
+                if isinstance(value, dict):
+                    if value.get('id') == 'atsokolas.isobar':
+                        return value
+                    for child in value.values():
+                        result = find(child)
+                        if result:
+                            return result
+                elif isinstance(value, list):
+                    for child in value:
+                        result = find(child)
+                        if result:
+                            return result
+                return None
+            configured = find(settings) or {}
+            if configured.get('unit') in ('metric', 'imperial'):
+                unit = configured['unit']
+        except (OSError, ValueError):
+            pass
+        return {'location': location, 'units': unit, 'importedFrom': 'Isobar' if location else None}
+
+    def places(self, query):
+        query = query.strip()
+        if not query or len(query) > 180:
+            raise ValueError('Enter a city or latitude, longitude.')
+        if re.fullmatch(r'[\d+.\-\s]+,[\d+.\-\s]+', query):
+            lat, lon = coordinates(dict(zip(('lat', 'lon'), query.split(','))))
+            return {'places': [dict(name=f'{lat:g}, {lon:g}', lat=lat, lon=lon)]}
+        def lookup():
+            data = self.read_json('https://geocoding-api.open-meteo.com/v1/search?' + urllib.parse.urlencode({'name': query, 'count': 6, 'language': 'en', 'format': 'json'}))
+            return [dict(name=', '.join(dict.fromkeys(str(v) for v in [p.get('name'), p.get('admin1'), p.get('country')] if v)), lat=p['latitude'], lon=p['longitude']) for p in data.get('results', [])[:6]]
+        return {'places': self.cache('daily:places:' + query.casefold(), 86400, lookup)[0]}
+
+    def weather(self, params):
+        lat, lon = coordinates(params)
+        units = params.get('units', 'metric')
+        if units not in ('metric', 'imperial'):
+            raise ValueError('Choose metric or imperial weather units.')
+        def lookup():
+            fields = dict(latitude=lat, longitude=lon, timezone='auto', forecast_days=5,
+                          current='temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',
+                          hourly='temperature_2m,precipitation_probability,weather_code',
+                          daily='weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset')
+            if units == 'imperial':
+                fields.update(temperature_unit='fahrenheit', wind_speed_unit='mph', precipitation_unit='inch')
+            raw = self.read_json('https://api.open-meteo.com/v1/forecast?' + urllib.parse.urlencode(fields))
+            if not isinstance(raw.get('current'), dict):
+                raise ValueError('The forecast provider returned no current conditions.')
+            return {'current': raw['current'], 'daily': raw.get('daily', {}), 'hourly': raw.get('hourly', {}),
+                    'timezone': raw.get('timezone'), 'fetchedAt': time.time(), 'units': units}
+        value, stale = self.cache(f'daily:weather:{lat:.4f},{lon:.4f}:{units}', 600, lookup, stale=True)
+        return {**value, 'stale': stale, 'provider': 'Open-Meteo'}
+
+    def radar(self, params):
+        lat, lon = coordinates(params)
+        def lookup():
+            point = self.read_json(f'https://api.weather.gov/points/{lat:.4f},{lon:.4f}')
+            station = point.get('properties', {}).get('radarStation', '')
+            if not re.fullmatch(r'[A-Z0-9]{4}', station):
+                raise ValueError('NWS radar is available for U.S. locations. Use the regional radar link for other locations.')
+            return {'url': f'https://radar.weather.gov/ridge/standard/{station}_loop.gif', 'station': station, 'fetchedAt': time.time()}
+        value, stale = self.cache(f'daily:radar:{lat:.4f},{lon:.4f}', 86400, lookup, stale=True)
+        return {**value, 'stale': stale, 'provider': 'National Weather Service'}
+
+    def league(self, name):
+        if name not in LEAGUES:
+            raise ValueError('Choose NHL, NFL, or MLB.')
+        return LEAGUES[name]
+
+    def sports(self, params):
+        league = params.get('league', 'nhl')
+        sport, label = self.league(league)
+        date = params.get('date') or dt.datetime.now().astimezone().strftime('%Y%m%d')
+        try:
+            dt.datetime.strptime(date, '%Y%m%d')
+        except (ValueError, TypeError):
+            raise ValueError('Invalid scoreboard date.') from None
+        base = f'https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/'
+        # NFL's current week is more useful than an empty weekday scoreboard.
+        query = '' if league == 'nfl' else '?' + urllib.parse.urlencode({'dates': date, 'limit': 40})
+        def scores():
+            raw = self.read_json(base + 'scoreboard' + query)
+            games = []
+            for event in raw.get('events', [])[:40]:
+                competition = (event.get('competitions') or [{}])[0]
+                teams = []
+                for team in competition.get('competitors', [])[:2]:
+                    info = team.get('team', {})
+                    teams.append(dict(id=str(info.get('id', '')), name=info.get('displayName', 'Team'), abbreviation=info.get('abbreviation', ''), score=team.get('score', ''), homeAway=team.get('homeAway', '')))
+                status = event.get('status', {})
+                games.append(dict(id=str(event.get('id', '')), date=event.get('date', ''), name=event.get('name', ''), teams=teams,
+                                  state=status.get('type', {}).get('state', 'pre'), status=status.get('type', {}).get('shortDetail', ''),
+                                  url=next((safe_url(link.get('href')) for link in event.get('links', []) if safe_url(link.get('href'))), f'https://www.espn.com/{league}/scoreboard')))
+            return {'games': games, 'fetchedAt': time.time()}
+        board, stale = self.cache(f'daily:scores:{league}:{date}', 60, scores, stale=True)
+        headlines, news_stale = [], False
+        try:
+            def news():
+                raw = self.read_json(base + 'news?limit=5')
+                return [dict(title=n.get('headline', ''), url=safe_url(n.get('links', {}).get('web', {}).get('href', '')), published=n.get('published', '')) for n in raw.get('articles', [])[:5]]
+            headlines, news_stale = self.cache(f'daily:sports-news:{league}', 900, news, stale=True)
+        except Exception:
+            news_stale = True
+        return {**board, 'league': league, 'label': label, 'date': date, 'stale': stale, 'headlines': headlines, 'newsStale': news_stale, 'provider': 'ESPN'}
+
+    def teams(self, params):
+        league = params.get('league', 'nhl')
+        sport, _ = self.league(league)
+        def lookup():
+            data = self.read_json(f'https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/teams?limit=100')
+            values = data.get('sports', [{}])[0].get('leagues', [{}])[0].get('teams', [])
+            return sorted([dict(id=str(x['team']['id']), name=x['team']['displayName']) for x in values[:40]], key=lambda x: x['name'])
+        teams, stale = self.cache(f'daily:teams:{league}', 604800, lookup, stale=True)
+        return {'teams': teams, 'stale': stale}

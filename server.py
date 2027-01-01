@@ -2,6 +2,7 @@
 """News-OSINT: loopback-only, standard-library backend. No subscriptions."""
 import argparse
 import local_ai
+from daily_services import DailyServices
 import concurrent.futures
 import datetime
 import email.utils
@@ -24,7 +25,7 @@ from html.parser import HTMLParser
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get('NEWS_OSINT_STATE', Path.home() / '.local/state/news-osint'))
-VERSION = '0.1'
+VERSION = '0.2'
 UA = f'News-OSINT/{VERSION} (personal local desktop news reader)'
 FEEDS = {
     'google': ('Google News', 'https://news.google.com/rss?hl=en-US&gl=US&ceid=US%3Aen'),
@@ -647,7 +648,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         try:
-            routes = {'/api/health': lambda: {'app': 'news-osint', 'version': VERSION},
+            daily = DailyServices(fetch, cached)
+            routes = {'/api/daily/defaults': daily.defaults,
+                      '/api/daily/places': lambda: daily.places(params.get('q', '')),
+                      '/api/daily/weather': lambda: daily.weather(params),
+                      '/api/daily/radar': lambda: daily.radar(params),
+                      '/api/daily/sports': lambda: daily.sports(params),
+                      '/api/daily/teams': lambda: daily.teams(params),
+                      '/api/health': lambda: {'app': 'news-osint', 'version': VERSION},
                       '/api/ai/models': local_ai.models,
                       '/api/theme': theme, '/api/news': lambda: news(params),
                       '/api/sources': lambda: {'sources': sources()},
@@ -679,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-cache')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src blob: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://radar.weather.gov; connect-src 'self' https://tiles.openfreemap.org; worker-src blob: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 

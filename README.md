@@ -1,6 +1,6 @@
-# News-OSINT
+# The Daily · News-OSINT
 
-A standalone local news desk for Omarchy. No paid accounts or API keys.
+A standalone newspaper front page and local research desk for Omarchy. No paid accounts or API keys.
 
 ```sh
 git clone https://github.com/vandrare/news-osint.git
@@ -9,11 +9,21 @@ python3 install.py
 news-osint
 ```
 
-Run `python3 install.py`, then launch **News-OSINT** from your application menu or run `news-osint`.
+Run `python3 install.py`, then launch **The Daily** from your application menu or run `news-osint`.
 Python 3.11+, Chromium, and Electron (for the floating reader) are required. The launcher starts a local server at
 http://127.0.0.1:47831 and opens a separate Chromium app window. This is a local
 web application, not a Quickshell panel. Run `python3 launch.py --server-only`
 to use an existing browser instead.
+
+## The Daily (0.2)
+
+The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. A headline opens the floating reader; **Research this story** selects it in the desk, and **Analyze** opens local Ollama analysis.
+
+Settings now has General, News, Weather, Sports, Appearance, and Local AI tabs. Advanced options live in accordions. The last settings tab is remembered; Cancel discards edits. Configure startup view, refresh interval, front-page sources, date range, reading size, forecast components, leagues, and favorite teams there.
+
+The first edition reads Isobar’s saved location and units without changing Isobar. You can import them again or select a separate city in General. Forecasts come from Open-Meteo and refresh every ten minutes while visible. Animated U.S. radar uses the nearest NWS station; other locations have an external Windy link. Radar keeps the provider’s precipitation colors and timestamps. Video is deferred.
+
+NHL, NFL, and MLB scores use public ESPN endpoints without keys. NFL shows the current week; other leagues show today’s games. Favorites appear first. Scoreboards refresh each minute while visible; weather and scores display fetch times and cached status. These public endpoints may change or be unavailable. No scheduled games and unavailable data have separate states. Preferences remain in the existing browser profile; feed and provider caches remain local.
 
 ## Features
 
