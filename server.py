@@ -4,6 +4,7 @@ import argparse
 import local_ai
 import antigravity_ai
 from daily_services import DailyServices
+from daily_agenda import Agenda
 import concurrent.futures
 import datetime
 import email.utils
@@ -623,14 +624,14 @@ def test_feed(data):
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         host = self.headers.get('Host', '')
-        settings = self.path in ('/api/sources', '/api/sources/test')
+        settings = self.path in ('/api/sources', '/api/sources/test', '/api/daily/calendar-settings')
         ai = self.path in ('/api/ai/analyze', '/api/ai/analyze-stream', '/api/ai/extract')
         if (host.split(':')[0] not in ('127.0.0.1', 'localhost')
                 or self.headers.get('Origin') != 'http://' + host
                 or self.headers.get('X-News-OSINT') != ('ai' if ai else 'settings' if settings else 'reader')):
             self.send_error(403)
             return
-        if self.path not in ('/api/reader', '/api/sources', '/api/sources/test', '/api/ai/analyze', '/api/ai/analyze-stream', '/api/ai/extract'):
+        if self.path not in ('/api/reader', '/api/sources', '/api/sources/test', '/api/daily/calendar-settings', '/api/ai/analyze', '/api/ai/analyze-stream', '/api/ai/extract'):
             self.send_error(404)
             return
         try:
@@ -648,6 +649,7 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/ai/extract': lambda: local_ai.extract(data.get('url')),
                 '/api/sources': lambda: save_sources(data.get('sources')),
                 '/api/sources/test': lambda: test_feed(data),
+                '/api/daily/calendar-settings': lambda: Agenda(STATE, fetch).configure(data),
                 '/api/reader': lambda: open_reader(data.get('url'), data.get('width', 1280), data.get('height', 1024)),
             }
             result = actions[self.path]()
@@ -691,6 +693,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             daily = DailyServices(fetch, cached)
             routes = {'/api/daily/defaults': daily.defaults,
+                      '/api/daily/calendar-settings': lambda: Agenda(STATE, fetch).settings(),
+                      '/api/daily/agenda': lambda: Agenda(STATE, fetch).today(),
+                      '/api/daily/history': lambda: daily.history(params),
                       '/api/daily/places': lambda: daily.places(params.get('q', '')),
                       '/api/daily/weather': lambda: daily.weather(params),
                       '/api/daily/alerts': lambda: daily.alerts(params),

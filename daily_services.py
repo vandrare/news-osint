@@ -145,6 +145,22 @@ class DailyServices:
         return dict(supported=True, alerts=alerts[:20], provider='National Weather Service', fetchedAt=data['fetchedAt'], stale=stale,
                     url=f'https://forecast.weather.gov/MapClick.php?lat={lat}&lon={lon}')
 
+    def history(self, params):
+        try:
+            day = dt.date.fromisoformat(params.get('date', ''))
+        except (ValueError, TypeError):
+            raise ValueError('Choose a valid calendar date.') from None
+        def lookup():
+            raw = self.read_json(f'https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/{day:%m/%d}')
+            entries = []
+            for record in raw.get('selected', [])[:8]:
+                pages = record.get('pages') or []
+                page = next((p for p in pages if safe_url(p.get('content_urls', {}).get('desktop', {}).get('page', ''))), {})
+                entries.append(dict(year=str(record.get('year', '')), text=str(record.get('text', ''))[:1400], url=page.get('content_urls', {}).get('desktop', {}).get('page', ''), title=page.get('title', '')))
+            return dict(entries=entries, fetchedAt=time.time())
+        value, stale = self.cache(f'daily:history:{day:%m-%d}', 86400, lookup, stale=True)
+        return {**value, 'date': day.isoformat(), 'stale': stale, 'provider': 'Wikipedia', 'url': 'https://en.wikipedia.org/wiki/' + day.strftime('%B_') + str(day.day)}
+
     def league(self, name):
         if name not in LEAGUES:
             raise ValueError('Choose NHL, NFL, or MLB.')

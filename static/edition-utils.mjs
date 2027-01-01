@@ -1,0 +1,18 @@
+import {groupCoverage} from './research-utils.mjs';
+export const PANELS=[['local','Local Briefing'],['world','Around the World'],['perspectives','Different Perspectives'],['developing','Developing Stories'],['history','On This Day'],['agenda','Today’s Agenda']];
+export function panelSettings(value={}){
+  const known=new Set(PANELS.map(([id])=>id)),order=[...new Set((Array.isArray(value.order)?value.order:[]).filter(id=>known.has(id)))];
+  return {order:[...order,...[...known].filter(id=>!order.includes(id))],enabled:Array.isArray(value.enabled)?[...new Set(value.enabled.filter(id=>known.has(id)))]:[...known],limit:[2,3,4,5,6].includes(value.limit)?value.limit:3,localQuery:typeof value.localQuery==='string'?value.localQuery.slice(0,180):''};
+}
+export function matchesTopic(item,query){
+  const tokens=(query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu)||[]),text=(item.title+' '+(item.summary||'')).toLocaleLowerCase();
+  const words=new Set(text.match(/[\p{L}\p{N}]+/gu)||[]);return !!tokens.length&&tokens.every(t=>words.has(t));
+}
+const REGIONS=[['Europe',/\b(?:Europe|European|Ukraine|Ukrainian|Russia|Russian|Britain|British|London|France|French|Germany|German|Poland|NATO|Brussels)\b/i],['Middle East',/\b(?:Middle East|Israel|Israeli|Gaza|Palestinian|Iran|Iranian|Lebanon|Lebanese|Syria|Syrian|Jordan|Saudi|Yemen|Iraq|Qatar|Netanyahu)\b/i],['Asia & Pacific',/\b(?:Asia|Asian|Pacific|China|Chinese|Japan|Japanese|Korea|Korean|India|Indian|Pakistan|Taiwan|Taiwanese|Australia|Australian|Indonesia|Philippines|Myanmar)\b/i],['Africa',/\b(?:Africa|African|Sudan|Sudanese|Kenya|Kenyan|Nigeria|Nigerian|Ethiopia|Congo|Somalia)\b/i],['Americas',/\b(?:Canada|Canadian|Mexico|Mexican|Brazil|Brazilian|Argentina|Colombia|Venezuela|Cuba|Chile|Peru)\b/i]];
+export function regionalStories(items){
+  const seen=new Set(),rows=[];for(const [region,pattern] of REGIONS){const story=items.find(i=>!seen.has(i.url)&&pattern.test(i.title+' '+(i.summary||'')));if(story){seen.add(story.url);rows.push({region,item:story});}}return rows;
+}
+export function perspectives(items){
+  return groupCoverage(items).map(group=>{const publishers=new Set(),urls=new Set();return group.filter(item=>{const publisher=(item.source||item.sourceId||'').toLowerCase();if(publishers.has(publisher)||urls.has(item.url))return false;publishers.add(publisher);urls.add(item.url);return true;});}).filter(group=>group.length>=2);
+}
+export function dayKey(zone){const parts=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(type=>parts.find(p=>p.type===type).value).join('-');}
