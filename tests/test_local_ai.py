@@ -215,7 +215,7 @@ class ComparativeAnalysisTests(unittest.TestCase):
                 with self.assertRaises(ValueError):local_ai.analyze({**data,'recent_context':invalid},server.cached)
 
     def test_invalid_context_alignment_and_evidence_axis_are_rejected(self):
-        for change in [{'political_context':{}},{'partisan_alignment':{'stance':'left'}},{'evidence':[{'quote':'a disastrous policy','explanation':'Text','supports':'publication reputation'}]}]:
+        for change in [{'partisan_alignment':{'stance':'left'}},{'evidence':[{'quote':'a disastrous policy','explanation':'Text','supports':'publication reputation'}]}]:
             with self.assertRaises(ValueError):local_ai.clean_result({**self.example(),**change},'a disastrous policy','pasted')
 
 class AnalysisOutputBudgetTests(unittest.TestCase):
@@ -253,3 +253,29 @@ class CompleteCappedAnalysisTests(unittest.TestCase):
             value=local_ai.analyze(data,lambda key,ttl,fn:(fn(),False))
             self.assertEqual(value['leaning'],'left')
             self.assertEqual(call.call_count,1)
+
+
+class MissingPoliticalContextTests(unittest.TestCase):
+    def test_empty_or_missing_context_is_explicitly_unknown(self):
+        for context in (None,{},'',{'article':'','supplied':None,'unknowns':[]},{'article':'A documented debate.','supplied':'','unknowns':''}):
+            value={**LocalAITests.example(self),'political_context':context}
+            result=local_ai.clean_result(value,'a disastrous policy','pasted')
+            self.assertTrue(all(isinstance(v,str) and v.strip() for v in result['political_context'].values()))
+            self.assertEqual(result['political_context']['supplied'],'No recent context was supplied.')
+            self.assertTrue(any('political-context fields' in text for text in result['limitations']))
+            self.assertEqual(result['leaning'],'left')
+            self.assertEqual(result['partisan_alignment']['stance'],'critical')
+
+    def test_missing_context_does_not_invent_background_or_partisan_position(self):
+        value={**LocalAITests.example(self),'political_context':None,'partisan_alignment':None,'evidence':[]}
+        result=local_ai.clean_result(value,'A different article.','pasted',{'text':'User supplied notes.'})
+        self.assertIn('not established',result['political_context']['article'])
+        self.assertIn('not been independently verified',result['political_context']['supplied'])
+        self.assertEqual(result['leaning'],'unclear')
+        self.assertEqual(result['partisan_alignment']['stance'],'unclear')
+
+    def test_empty_not_applicable_partisan_fields_are_normalized(self):
+        value={**LocalAITests.example(self),'partisan_alignment':{'stance':'not applicable','target':None,'rationale':''}}
+        result=local_ai.clean_result(value,'a disastrous policy','pasted')
+        self.assertEqual(result['partisan_alignment']['target'],'Not established')
+        self.assertEqual(result['partisan_alignment']['stance'],'not applicable')

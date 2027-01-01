@@ -17,7 +17,7 @@ import urllib.request
 
 OLLAMA = 'http://127.0.0.1:11434'
 MAX_TEXT = 20000
-PROMPT_VERSION = 4
+PROMPT_VERSION = 5
 BUSY = threading.Lock()
 # Never inherit a proxy configuration for local model traffic.
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -239,7 +239,7 @@ SCHEMA = {'type': 'object', 'additionalProperties': False, 'properties': {
     'leaning': {'type': 'string', 'enum': ['left', 'center', 'right', 'mixed', 'unclear', 'not applicable']},
     'rationale': {'type': 'string'},
     'political_context': {'type':'object','additionalProperties':False,'properties':{
-        'article':{'type':'string'},'supplied':{'type':'string'},'unknowns':{'type':'string'}},'required':['article','supplied','unknowns']},
+        'article':{'type':'string','minLength':1},'supplied':{'type':'string','minLength':1},'unknowns':{'type':'string','minLength':1}},'required':['article','supplied','unknowns']},
     'partisan_alignment': {'type':'object','additionalProperties':False,'properties':{
         'stance':{'type':'string','enum':['supportive','critical','mixed','unclear','not applicable']},
         'target':{'type':'string'},'rationale':{'type':'string'}},'required':['stance','target','rationale']},
@@ -274,11 +274,33 @@ def clean_result(value, text, kind, recent_context=None):
     result.update(leaning=value['leaning'], rationale=value['rationale'], evidence=[])
     context = value.get('political_context')
     alignment = value.get('partisan_alignment')
-    if not isinstance(context, dict) or any(not isinstance(context.get(k), str) or not context[k].strip() or len(context[k]) > 2500 for k in ('article','supplied','unknowns')):
-        raise ValueError('The model returned invalid political context.')
+    defaults = {
+        'article':'Political background was not established from the supplied article.',
+        'supplied':('User-supplied recent context is shown separately and has not been independently verified.' if recent_context and recent_context.get('text') else 'No recent context was supplied.'),
+        'unknowns':'The model did not specify uncertainties; the political background has not been verified.'}
+    normalized_context = {}
+    context_incomplete = not isinstance(context, dict)
+    for key, fallback in defaults.items():
+        field = context.get(key) if isinstance(context, dict) else None
+        if isinstance(field, str) and field.strip() and len(field) <= 2500:
+            normalized_context[key] = field.strip()
+        else:
+            normalized_context[key] = fallback
+            context_incomplete = True
+    if context_incomplete:
+        result['limitations'].append('Some political-context fields were missing or unusable; they are explicitly marked as not established rather than inferred.')
+    if alignment is None or alignment == {}:
+        alignment = {'stance':'unclear','target':'Not established','rationale':'The model did not provide a separate partisan assessment.'}
+        result['limitations'].append('A separate partisan assessment was not provided by the model.')
+    elif isinstance(alignment, dict) and alignment.get('stance') in ('unclear','not applicable'):
+        alignment = dict(alignment)
+        if not alignment.get('target'):
+            alignment['target'] = 'Not established'
+        if not alignment.get('rationale'):
+            alignment['rationale'] = 'No supported partisan alignment was established for this material.'
     if not isinstance(alignment, dict) or alignment.get('stance') not in SCHEMA['properties']['partisan_alignment']['properties']['stance']['enum'] or any(not isinstance(alignment.get(k), str) or not alignment[k].strip() or len(alignment[k]) > 2500 for k in ('target','rationale')):
         raise ValueError('The model returned invalid partisan alignment.')
-    result['political_context'] = {k:context[k] for k in ('article','supplied','unknowns')}
+    result['political_context'] = normalized_context
     result['partisan_alignment'] = {k:alignment[k] for k in ('stance','target','rationale')}
     normalized = ' '.join(text.split())
     evidence = value.get('evidence')
