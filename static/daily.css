@@ -10,3 +10,7 @@
 .weather-condition{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted)}
 .weather-condition-icon{width:23px;height:23px;flex-shrink:0;fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .weather-day strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+#daily-radar-frame{display:block;width:100%;height:min(65vh,620px);min-height:330px;border:0;margin:16px 0;background:var(--panel)}
+.score-game h4{font-size:14px;margin:0 0 12px;color:var(--fg)}
+.score-result{margin:12px 0}.score-result>a{font-size:10px}.score-next{border-top:1px dashed var(--line);margin-top:12px;padding-top:10px}.score-next p{font-size:11px;line-height:1.7;margin:4px 0}.score-game .daily-credit{margin-top:12px}

@@ -1,4 +1,5 @@
 """Public, cached weather and sports adapters for The Daily."""
+import concurrent.futures
 import datetime as dt
 import json
 import math
@@ -111,25 +112,84 @@ class DailyServices:
         value, stale = self.cache(f'daily:weather:{lat:.4f},{lon:.4f}:{units}', 600, lookup, stale=True)
         return {**value, 'stale': stale, 'provider': 'Open-Meteo'}
 
-    def radar(self, params):
-        lat, lon = coordinates(params)
-        def lookup():
-            point = self.read_json(f'https://api.weather.gov/points/{lat:.4f},{lon:.4f}')
-            station = point.get('properties', {}).get('radarStation', '')
-            if not re.fullmatch(r'[A-Z0-9]{4}', station):
-                raise ValueError('NWS radar is available for U.S. locations. Use the regional radar link for other locations.')
-            return {'url': f'https://radar.weather.gov/ridge/standard/{station}_loop.gif', 'station': station, 'fetchedAt': time.time()}
-        value, stale = self.cache(f'daily:radar:{lat:.4f},{lon:.4f}', 86400, lookup, stale=True)
-        return {**value, 'stale': stale, 'provider': 'National Weather Service'}
-
     def league(self, name):
         if name not in LEAGUES:
             raise ValueError('Choose NHL, NFL, or MLB.')
         return LEAGUES[name]
 
+    @staticmethod
+    def game(event, league):
+        competition = (event.get('competitions') or [{}])[0]
+        status = competition.get('status') or event.get('status', {})
+        teams = []
+        for competitor in competition.get('competitors', [])[:2]:
+            team = competitor.get('team', {})
+            score = competitor.get('score', '')
+            if isinstance(score, dict):
+                score = score.get('displayValue', score.get('value', ''))
+            teams.append(dict(id=str(team.get('id', '')), name=team.get('displayName', 'Team'),
+                              score=str(score), homeAway=competitor.get('homeAway', '')))
+        venue = competition.get('venue', {})
+        address = venue.get('address', {})
+        location = ', '.join(str(x) for x in [venue.get('fullName'), address.get('city'), address.get('state')] if x)
+        return dict(id=str(event.get('id', '')), date=event.get('date', ''), teams=teams,
+                    state=status.get('type', {}).get('state', 'pre'),
+                    status=status.get('type', {}).get('shortDetail', ''),
+                    timeTBD=not competition.get('timeValid', event.get('timeValid', True)),
+                    location=location, url=next((safe_url(x.get('href')) for x in event.get('links', []) if safe_url(x.get('href'))),
+                                              f'https://www.espn.com/{league}/scoreboard'))
+
+    def team_schedule(self, league, team):
+        sport, _ = self.league(league)
+        if not re.fullmatch(r'\d{1,8}', team):
+            raise ValueError('Invalid team identifier.')
+        base = f'https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/teams/{team}/schedule'
+        def lookup():
+            raw = self.read_json(base)
+            events = raw.get('events', [])
+            season = raw.get('season', {}).get('year')
+            # Include playoff games, which are separate in ESPN's team schedules.
+            if isinstance(season, int):
+                try:
+                    events += self.read_json(base + f'?season={season}&seasontype=3').get('events', [])
+                except Exception:
+                    pass
+            # At season boundaries the default response can contain only next season.
+            normalized = [self.game(e, league) for e in events]
+            if isinstance(season, int):
+                years = []
+                if not any(g['state'] == 'post' for g in normalized):
+                    event_years = [int(g['date'][:4]) for g in normalized if re.match(r'^\d{4}-', g['date'])]
+                    years.append(max(season - 1, min(event_years) - 1) if event_years else season - 1)
+                if not any(g['state'] == 'pre' and g['date'][:10] >= dt.date.today().isoformat() for g in normalized):
+                    years.append(season + 1)
+                for year in years:
+                    try:
+                        events += self.read_json(base + f'?season={year}&seasontype=2').get('events', [])
+                    except Exception:
+                        pass
+            return dict(name=raw.get('team', {}).get('displayName', 'Team'),
+                        games=list({str(e.get('id')): self.game(e, league) for e in events}.values()), fetchedAt=time.time())
+        data, stale = self.cache(f'daily:team-schedule:v1:{league}:{team}', 300, lookup, stale=True)
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        completed = sorted((g for g in data['games'] if g['state'] == 'post'), key=lambda g: g['date'])
+        upcoming = sorted((g for g in data['games'] if g['state'] == 'pre' and g['date'] >= now and not any(x in g['status'].lower() for x in ('postponed', 'canceled', 'cancelled'))), key=lambda g: g['date'])
+        live = next((g for g in data['games'] if g['state'] == 'in'), None)
+        return dict(id=team, name=data['name'], last=completed[-1] if completed else None,
+                    next=upcoming[0] if upcoming else None, live=live, stale=stale, fetchedAt=data['fetchedAt'])
+
     def sports(self, params):
         league = params.get('league', 'nhl')
         sport, label = self.league(league)
+        try:
+            limit = int(params.get('limit', 2))
+        except (TypeError, ValueError):
+            raise ValueError('Choose a sports limit from 1 to 4.') from None
+        if not 1 <= limit <= 4:
+            raise ValueError('Choose a sports limit from 1 to 4.')
+        favorites = list(dict.fromkeys(filter(None, params.get('favorites', '').split(','))))
+        if len(favorites) > 40 or any(not re.fullmatch(r'\d{1,8}', t) for t in favorites):
+            raise ValueError('Invalid favorite teams.')
         date = params.get('date') or dt.datetime.now().astimezone().strftime('%Y%m%d')
         try:
             dt.datetime.strptime(date, '%Y%m%d')
@@ -161,7 +221,25 @@ class DailyServices:
             headlines, news_stale = self.cache(f'daily:sports-news:{league}', 900, news, stale=True)
         except Exception:
             news_stale = True
-        return {**board, 'league': league, 'label': label, 'date': date, 'stale': stale, 'headlines': headlines, 'newsStale': news_stale, 'provider': 'ESPN'}
+        chosen = list(favorites)
+        for game in board['games']:
+            for team in game['teams']:
+                if team['id'] and team['id'] not in chosen:
+                    chosen.append(team['id'])
+        if not chosen:
+            try:
+                chosen = [t['id'] for t in self.teams({'league': league})['teams'][:limit]]
+            except Exception:
+                pass
+        def summary(team):
+            try:
+                return {**self.team_schedule(league, team), 'favorite': team in favorites}
+            except Exception:
+                name = next((t['name'] for g in board['games'] for t in g['teams'] if t['id'] == team), 'Team ' + team)
+                return dict(id=team, name=name, favorite=team in favorites, error='Team schedule unavailable. Refresh to retry.')
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            summaries = list(pool.map(summary, chosen[:limit]))
+        return {**board, 'league': league, 'label': label, 'date': date, 'summaries': summaries, 'stale': stale, 'headlines': headlines, 'newsStale': news_stale, 'provider': 'ESPN'}
 
     def teams(self, params):
         league = params.get('league', 'nhl')

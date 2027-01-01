@@ -35,11 +35,6 @@ class DailyTests(unittest.TestCase):
         self.assertFalse(result['stale'])
         with self.assertRaises(ValueError): self.service(lambda u:{}).weather({'lat':0,'lon':0})
 
-    def test_radar_station_validation(self):
-        result=self.service(lambda u:{'properties':{'radarStation':'KIWA'}}).radar({'lat':33,'lon':-112})
-        self.assertTrue(result['url'].endswith('KIWA_loop.gif'))
-        with self.assertRaises(ValueError): self.service(lambda u:{'properties':{'radarStation':'../x'}}).radar({'lat':0,'lon':0})
-
     def test_sports_partial_failure_and_unsafe_article(self):
         def load(url):
             if '/news?' in url: raise OSError('offline')
@@ -54,3 +49,30 @@ class DailyTests(unittest.TestCase):
     def test_places_coordinates(self):
         result=self.service(lambda u:{}).places('33.45, -112.07')
         self.assertEqual(result['places'][0]['lat'],33.45)
+
+    def test_team_last_and_next_scores_and_venue(self):
+        def event(id, date, state, score, valid=True):
+            return {'id':id,'date':date,'competitions':[{'timeValid':valid,'status':{'type':{'state':state,'shortDetail':'Final' if state=='post' else 'Scheduled'}},'venue':{'fullName':'Grand Casino Arena','address':{'city':'Saint Paul','state':'MN'}},'competitors':[{'team':{'id':'30','displayName':'Minnesota Wild'},'score':score}]}]}
+        events=[event('old','2020-01-01T00:00Z','post',{'displayValue':'3'}),event('last','2021-01-01T00:00Z','post',{'value':4}),event('next','2099-01-01T00:00Z','pre',None,False),event('later','2099-02-01T00:00Z','pre',None)]
+        service=self.service(lambda u:{'team':{'displayName':'Minnesota Wild'},'events':events})
+        result=service.team_schedule('nhl','30')
+        self.assertEqual(result['last']['id'],'last')
+        self.assertEqual(result['last']['teams'][0]['score'],'4')
+        self.assertEqual(result['next']['id'],'next')
+        self.assertTrue(result['next']['timeTBD'])
+        self.assertIn('Saint Paul',result['next']['location'])
+        with self.assertRaises(ValueError): service.team_schedule('nhl','../bad')
+
+    def test_sports_limit_and_favorites_first(self):
+        def load(url):
+            if '/schedule' in url: return {'team':{'displayName':'Selected Team'},'events':[]}
+            if '/news?' in url:return {'articles':[]}
+            return {'events':[{'id':'1','competitions':[{'competitors':[{'team':{'id':'1','displayName':'Other Team'}}]}]}]}
+        service=self.service(load)
+        result=service.sports({'league':'nhl','favorites':'30','limit':'1'})
+        self.assertEqual(len(result['summaries']),1)
+        self.assertEqual(result['summaries'][0]['id'],'30')
+        self.assertTrue(result['summaries'][0]['favorite'])
+        for limit in ('0','5','bad'):
+            with self.assertRaises(ValueError):service.sports({'limit':limit})
+        with self.assertRaises(ValueError):service.sports({'favorites':'../bad'})
