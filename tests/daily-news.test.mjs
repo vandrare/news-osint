@@ -11,7 +11,7 @@ test('sixteen across five feeds gives each three and one random extra',()=>{
  assert.ok(result.every((x,i)=>!i||result[i-1].timestamp>=x.timestamp));
 });
 test('all display limits fill evenly and redistribute shortages',()=>{
- for(const limit of [8,12,16,20]){
+ for(const limit of [7,9,11,13]){
   const result=balancedHeadlines(stories(),sources,limit,()=>.2),values=Object.values(counts(result));
   assert.equal(result.length,limit);assert.ok(Math.max(...values)-Math.min(...values)<=1);
  }
