@@ -323,7 +323,7 @@ async function saveSettings() {
   const selected=new Set(filters().sources.split(','));$('settings-save').disabled=true;$('settings-status').textContent='Saving…';
   try {
     const data=await settingsRequest('/api/sources',{sources:state.sourceDraft});
-    const sourcesChanged=JSON.stringify(state.sources)!==JSON.stringify(data.sources);state.sources=data.sources;
+    const sourcesChanged=JSON.stringify(state.sources)!==JSON.stringify(data.sources);state.sources=data.sources;writeStore('news-osint.source-cache',data);
     for(const source of data.sources)if(source.enabled&&!previous.has(source.id))selected.add(source.id);
     renderSourceFilters(data.sources,selected);writeStore('news-osint.known-sources',data.sources.map(s=>s.id));
     applyMapMode($('map-style-choice').value);
