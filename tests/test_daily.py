@@ -105,3 +105,25 @@ class DailyTests(unittest.TestCase):
         result=self.service(fail).add_box_score({'id':'123','state':'post','teams':[{'score':'30'}]},'nfl')
         self.assertTrue(result['boxUnavailable'])
         self.assertEqual(result['teams'][0]['score'],'30')
+
+    def test_alerts_filter_expired_tests_and_cancellations_and_sort_severity(self):
+        def alert(event, severity='Moderate', **extra):
+            return {'properties':{'event':event,'status':'Actual','severity':severity,'expires':'2099-01-01T00:00:00Z',**extra}}
+        features=[alert('Advisory'),alert('Warning','Severe',instruction='Stay indoors.'),alert('Expired',expires='2000-01-01T00:00:00Z'),alert('Test',status='Test'),alert('Canceled',messageType='Cancel')]
+        result=self.service(lambda u:{'features':features}).alerts({'lat':33.45,'lon':-112.07})
+        self.assertEqual([a['event'] for a in result['alerts']],['Warning','Advisory'])
+        self.assertEqual(result['alerts'][0]['instruction'],'Stay indoors.')
+        self.assertTrue(result['supported'])
+
+    def test_alerts_outside_coverage_and_invalid_response(self):
+        def fail(url):raise AssertionError('No request outside coverage')
+        self.assertFalse(self.service(fail).alerts({'lat':51.5,'lon':-.1})['supported'])
+        self.assertEqual(self.service(lambda u:{'features':[]}).alerts({'lat':33,'lon':-112})['alerts'],[])
+        with self.assertRaises(ValueError):self.service(lambda u:{}).alerts({'lat':33,'lon':-112})
+
+    def test_cached_alerts_are_marked_and_expired_entries_removed(self):
+        service=DailyServices(lambda u:b'',lambda key,ttl,fn,**kw:({'fetchedAt':123,'features':[{'properties':{'status':'Actual','expires':'2000-01-01T00:00:00Z'}}]},True))
+        result=service.alerts({'lat':33,'lon':-112})
+        self.assertTrue(result['stale'])
+        self.assertEqual(result['fetchedAt'],123)
+        self.assertEqual(result['alerts'],[])

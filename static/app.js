@@ -310,7 +310,7 @@ async function saveSettings() {
     state.markerStyle=$('marker-style-choice').value;state.markerSize=$('marker-size-choice').value;
     writeStore('news-osint.marker-options',{style:state.markerStyle,size:state.markerSize});updateMarkerAppearance();
     state.aiModel=$('ai-model').value;writeStore('news-osint.ai-model',state.aiModel);
-    daily.saveSettings();writeStore('news-osint.ai-context',politicalContexts[$('daily-ai-context').value]);$('settings-dialog').close();toast('Settings saved.');if(sourcesChanged&&state.appView==='desk')loadNews();
+    const previousMapHome=JSON.stringify(researchMapHome());daily.saveSettings();const home=researchMapHome();if(home&&JSON.stringify(home)!==previousMapHome)state.map?.flyTo({center:[home.lon,home.lat],zoom:8});writeStore('news-osint.ai-context',politicalContexts[$('daily-ai-context').value]);$('settings-dialog').close();toast('Settings saved.');if(sourcesChanged&&state.appView==='desk')loadNews();
   } catch(error){$('settings-status').textContent=error.message;}
   finally{$('settings-save').disabled=false;}
 }
@@ -675,9 +675,9 @@ async function loadTheme() {
 async function initMap() {
   try {
     state.baseMapStyle=await loadBaseMapStyle();
-    const remembered=workspace.map;
+    const remembered=workspace.map,home=researchMapHome();
     const valid=remembered&&Array.isArray(remembered.center)&&remembered.center.length===2&&remembered.center.every(Number.isFinite)&&Math.abs(remembered.center[0])<=180&&Math.abs(remembered.center[1])<=85&&Number.isFinite(remembered.zoom);
-    state.map = new maplibregl.Map({container:'map', style:buildMapStyle(state.baseMapStyle,state.theme,state.mapMode),center:valid?remembered.center:[15,25],zoom:valid?Math.max(0,Math.min(22,remembered.zoom)):1.4,
+    state.map = new maplibregl.Map({container:'map', style:buildMapStyle(state.baseMapStyle,state.theme,state.mapMode),center:home?[home.lon,home.lat]:valid?remembered.center:[15,25],zoom:home?8:valid?Math.max(0,Math.min(22,remembered.zoom)):1.4,
       bearing:valid&&Number.isFinite(remembered.bearing)?remembered.bearing:0,pitch:valid&&Number.isFinite(remembered.pitch)?Math.max(0,Math.min(85,remembered.pitch)):0,attributionControl:true});
     state.map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
     state.map.on('load', () => { $('map-status').hidden = true; syncMarkers();if(state.place)addMarker(state.place); });
@@ -762,6 +762,7 @@ $('export').addEventListener('click', () => {
   const a = make('a'); a.href = url; a.download = 'news-osint-' + new Date().toISOString().slice(0,10) + '.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 const daily=createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,saveBookmarks,research:item=>{showAppView('desk');if(!state.items.some(i=>i.id===item.id))state.items.unshift(item);state.selected=item.id;setView('news');$('news-notice').hidden=false;$('news-notice').textContent='Selected from The Daily · '+item.title;}});
+function researchMapHome(){const p=daily.prefs;return p.researchMapHome==='weather'?p.location:p.researchMapHome==='windy'?(p.mapFollowWeather?p.location:p.mapLocation):null;}
 function showAppView(view){state.appView=view;const isDaily=view==='daily';$('daily-view').hidden=!isDaily;$('workspace').hidden=isDaily;document.body.classList.toggle('daily-mode',isDaily);$('daily-view-open').setAttribute('aria-pressed',String(isDaily));$('desk-view-open').setAttribute('aria-pressed',String(!isDaily));writeStore('news-osint.app-view',view);daily.activate(isDaily);if(!isDaily){if(!state.map&&!state.mapStarting){state.mapStarting=true;loadTheme().then(initMap).finally(()=>state.mapStarting=false);}else requestAnimationFrame(()=>state.map.resize());if(!state.items.length)loadNews({background:true});}}
 $('daily-view-open').onclick=()=>showAppView('daily');$('desk-view-open').onclick=() =>showAppView('desk');$('daily-desk-open').onclick=()=>showAppView('desk');$('daily-saved-open').onclick=()=>{showAppView('desk');setView('saved');};
 $('copyright-year').textContent=new Date().getFullYear();

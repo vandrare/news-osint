@@ -652,6 +652,7 @@ class Handler(BaseHTTPRequestHandler):
             routes = {'/api/daily/defaults': daily.defaults,
                       '/api/daily/places': lambda: daily.places(params.get('q', '')),
                       '/api/daily/weather': lambda: daily.weather(params),
+                      '/api/daily/alerts': lambda: daily.alerts(params),
                       '/api/daily/sports': lambda: daily.sports(params),
                       '/api/daily/teams': lambda: daily.teams(params),
                       '/api/health': lambda: {'app': 'news-osint', 'version': VERSION},

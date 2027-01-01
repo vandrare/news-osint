@@ -15,7 +15,7 @@ def coordinates(params):
     try:
         lat, lon = float(params['lat']), float(params['lon'])
     except (KeyError, TypeError, ValueError):
-        raise ValueError('Choose a weather location in Settings → General.') from None
+        raise ValueError('Choose a weather location in Settings → Weather.') from None
     if not math.isfinite(lat) or not math.isfinite(lon) or not -90 <= lat <= 90 or not -180 <= lon <= 180:
         raise ValueError('Invalid weather coordinates.')
     return lat, lon
@@ -111,6 +111,39 @@ class DailyServices:
                     'timezone': raw.get('timezone'), 'fetchedAt': time.time(), 'units': units}
         value, stale = self.cache(f'daily:weather:{lat:.4f},{lon:.4f}:{units}', 600, lookup, stale=True)
         return {**value, 'stale': stale, 'provider': 'Open-Meteo'}
+
+    def alerts(self, params):
+        lat, lon = coordinates(params)
+        # Same NWS coverage regions as Isobar; forecasts still work worldwide.
+        covered = any(south <= lat <= north and west <= lon <= east for south, north, west, east in
+                      [(24, 50, -125, -66), (51, 72, -180, -129), (18, 23, -161, -154), (17.5, 18.6, -67.5, -65)])
+        if not covered:
+            return dict(supported=False, alerts=[], provider='National Weather Service', fetchedAt=time.time(), stale=False)
+        def lookup():
+            raw = self.read_json('https://api.weather.gov/alerts/active?' + urllib.parse.urlencode({'point': f'{lat:.4f},{lon:.4f}'}))
+            if not isinstance(raw.get('features'), list):
+                raise ValueError('The alert provider returned an invalid response.')
+            return dict(features=raw['features'], fetchedAt=time.time())
+        data, stale = self.cache(f'daily:alerts:{lat:.4f},{lon:.4f}', 300, lookup, stale=True)
+        alerts = []
+        for feature in data['features']:
+            item = feature.get('properties') or {}
+            if item.get('status') != 'Actual' or item.get('messageType') == 'Cancel':
+                continue
+            ends = item.get('ends') or item.get('expires')
+            try:
+                if ends and dt.datetime.fromisoformat(ends.replace('Z', '+00:00')).timestamp() <= time.time():
+                    continue
+            except (ValueError, TypeError):
+                ends = None
+            alerts.append(dict(event=str(item.get('event') or 'Weather alert')[:120],
+                               headline=str(item.get('headline') or '')[:500], severity=str(item.get('severity') or 'Unknown')[:30],
+                               description=str(item.get('description') or '')[:10000], instruction=str(item.get('instruction') or '')[:6000],
+                               area=str(item.get('areaDesc') or '')[:1500], ends=ends))
+        rank = {'Extreme': 0, 'Severe': 1, 'Moderate': 2, 'Minor': 3}
+        alerts.sort(key=lambda a: rank.get(a['severity'], 4))
+        return dict(supported=True, alerts=alerts[:20], provider='National Weather Service', fetchedAt=data['fetchedAt'], stale=stale,
+                    url=f'https://forecast.weather.gov/MapClick.php?lat={lat}&lon={lon}')
 
     def league(self, name):
         if name not in LEAGUES:
