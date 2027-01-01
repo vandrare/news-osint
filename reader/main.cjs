@@ -59,7 +59,7 @@ function updateTheme() {
 }
 function layout() {
   if (!win || win.isDestroyed()) return;
-  const [width,height] = win.getContentSize();
+  const {width,height} = win.contentView.getBounds();
   article.setBounds({x:1,y:BAR,width:Math.max(1,width-2),height:Math.max(1,height-BAR-1)});
 }
 function navigate(url) {
@@ -103,6 +103,8 @@ function createWindow() {
   session.on('will-download',event=>event.preventDefault());
   win.contentView.addChildView(article); layout();
   win.on('resize',layout);
+  win.contentView.on('bounds-changed',layout);
+  win.on('show',layout);
   win.on('closed',()=>{if(!article.webContents.isDestroyed())article.webContents.close();win=null;});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',event=>event.preventDefault());
@@ -113,7 +115,7 @@ function createWindow() {
   for (const event of ['will-navigate','will-redirect']) article.webContents.on(event,(e,url)=>{if(!webUrl(e.url || url))e.preventDefault();});
   article.webContents.on('did-start-loading',()=>{currentError='';article.setVisible(true);sendState();});
   for (const event of ['did-stop-loading','did-navigate','did-navigate-in-page','page-title-updated']) article.webContents.on(event,sendState);
-  article.webContents.on('dom-ready',()=>{paintScrollbars();sendState();});
+  article.webContents.on('dom-ready',()=>{layout();paintScrollbars();sendState();});
   article.webContents.on('did-fail-load',(event,code,_description,_url,isMainFrame)=>{
     code = event.errorCode ?? code;
     isMainFrame = event.isMainFrame ?? isMainFrame;
@@ -131,7 +133,7 @@ function createWindow() {
     else if(action==='external') {const url=webUrl(contents.getURL())||pendingUrl;if(url)shell.openExternal(url).catch(()=>{});}
   });
   win.loadURL(pathToFileURL(path.join(__dirname,'reader.html')).href).then(()=>{
-    if(win&&!win.isDestroyed()){shellReady=true;win.show();win.focus();}
+    if(win&&!win.isDestroyed()){shellReady=true;win.show();layout();win.focus();}
   });
   if(pendingUrl)navigate(pendingUrl);
 }
