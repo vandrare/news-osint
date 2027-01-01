@@ -107,7 +107,7 @@ function createWindow() {
   try { saved=JSON.parse(fs.readFileSync(geometryPath,'utf8')); } catch { /* First launch. */ }
   const bounds=centeredBounds(saved,area);
   win = new BrowserWindow({...bounds,
-    minWidth:480,minHeight:360,frame:false,resizable:true,show:false,title:'News-OSINT Reader',
+    minWidth:480,minHeight:360,frame:false,resizable:true,maximizable:false,fullscreenable:false,fullscreen:false,show:false,title:'News-OSINT Reader',
     backgroundColor:theme.accent,autoHideMenuBar:true,icon:path.join(__dirname,'../static/icon.svg'),
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.setMenu(null);

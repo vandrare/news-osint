@@ -17,7 +17,7 @@ to use an existing browser instead.
 
 ## The Daily (0.2)
 
-The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. A headline opens the floating reader; **Research this story** extracts local headline/excerpt suggestions, fills Search coverage with the strongest subject, and runs the search using the desk’s current source/date filters. The starting article stays visible above results, with clickable terms for refinement. Suggestions are heuristic and editable; no Ollama request is made. **Analyze** opens local Ollama analysis.
+The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. Entering Research Desk on desktop restores the three-column layout, including the map/Wikipedia column. On small screens, Filters and Map remain toggleable overlays. A headline opens the floating reader; **Research this story** extracts local headline/excerpt suggestions, fills Search coverage with the strongest subject, and runs the search using the desk’s current source/date filters. The starting article stays visible above results, with clickable terms for refinement. Suggestions are heuristic and editable; no Ollama request is made. **Analyze** opens local Ollama analysis.
 
 Settings now has General, News, Weather, Sports, Appearance, and Local AI tabs. Advanced options live in accordions. The last settings tab is remembered; Cancel discards edits. Configure startup view, refresh interval, front-page sources, date range, reading size, forecast components, leagues, and favorite teams there. Editions offer 7 (default), 9, 11, or 13 headlines, giving one lead story followed by complete pairs. Slots are shared evenly among selected feeds using their latest stories; spare slots are randomly distributed across feeds with remaining stories, and shortages are filled from the others. The selected stories retain newest-first display order. The updated edition starts at 7; subsequent saved choices are retained.
 
@@ -160,7 +160,7 @@ or status bar. Drag the narrow control strip to move it; resize the window edges
 Escape or Ctrl+W closes it. Alt+Left/Right navigates history and Ctrl+R reloads.
 **Open in browser** remains available for normal browsing. Publisher styling,
 cookie prompts, sign-ins, and paywalls remain in effect; only scrollbars are themed.
-The reader opens centered without animation or post-opening moves/resizes. Size preferences are stored in `reader/window.json` inside
+The reader opens centered without animation or post-opening moves/resizes, capped at 1000 × 850 and scaled down on smaller displays. Oversized saved dimensions cannot turn it into a full-screen reader. Size preferences are stored in `reader/window.json` inside
 the app's state directory. A disconnected display falls back to a visible area.
 
 The reader uses the installed system Electron and a separate browser session in

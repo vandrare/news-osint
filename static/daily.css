@@ -36,3 +36,7 @@ body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7
 #daily-refresh{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 
 #story-research-context{padding:16px 26px;border-bottom:1px solid var(--line);background:var(--panel)}#story-research-context>a{display:block;font-size:13px;line-height:1.6;margin-top:8px;color:var(--fg)}#story-research-context p{font-size:11px;line-height:1.7;margin:8px 0}.research-term-chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.research-term-chips button{font-size:11px;padding:6px 9px}.research-term-chips button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--raised)}#story-research-context>button{font-size:10px;padding:5px 8px}
+
+/* Keep the research results within their column even with long story context. */
+#center{overflow:hidden}#center>.news-heading,#center>.news-meta,#center>.coverage-controls,#center>.notice{flex-shrink:0}#story-research-context{flex-shrink:0;max-height:35vh;overflow:auto;overflow-wrap:anywhere}#stories{min-height:0;overflow-wrap:anywhere}.story h3,.story p{overflow-wrap:anywhere}
+@media(min-width:761px){#workspace{grid-template-columns:minmax(180px,var(--left)) 6px minmax(0,1fr) 6px minmax(220px,var(--right))}}
