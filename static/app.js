@@ -36,10 +36,10 @@ function restoreFilters(value) { if (!value || typeof value !== 'object') return
 function dateLabel(timestamp) { if (!timestamp) return 'Date unavailable'; return new Date(timestamp * 1000).toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
 function empty(title, message) { const box = make('div', undefined, 'empty'); box.append(make('span', '◎', 'empty-symbol'), make('h3', title), make('p', message)); return box; }
 
-// Analysis is explicit and local; article text never enters a cloud API.
+// Analysis runs only on request; provider choice is explicit and never falls back silently.
 const DEFAULT_AI_MODEL='daily';
 state.aiModel=readStore('news-osint.ai-model',DEFAULT_AI_MODEL);
-state.aiModels=[];
+state.aiModels=[];state.agyModels=readStore('news-osint.agy-models',[]);state.agyModel=readStore('news-osint.agy-model','');state.aiProvider=readStore('news-osint.ai-provider','antigravity');if(!['ollama','antigravity'].includes(state.aiProvider))state.aiProvider='antigravity';state.agyResearch=readStore('news-osint.agy-research',true);
 const politicalContexts={
   auto:'Country-specific; do not assume US politics',
   us:'Assume US politics; assess framing within the US political spectrum.',
@@ -56,31 +56,39 @@ function restorePoliticalContext(value){
   $('analysis-context').value=key;$('analysis-context-custom').value=key==='custom'?value:'';
   $('analysis-custom-context').hidden=key!=='custom';
 }
-function renderAIModels(){
+function providerMode(provider){return readStore('news-osint.ai-mode.'+provider,provider==='antigravity'?'detailed':readStore('news-osint.ai-mode','quick'));}
+function providerNote(provider){return provider==='antigravity'?'Antigravity receives the article and supplied context through your signed-in account. Optional background research reads public sources.':'Ollama runs locally. Only the article and your supplied context are used; no cloud analysis or automatic background research.';}
+function analysisProviderUI(){
+  $('analysis-provider').value=state.aiProvider;$('analysis-provider-note').textContent=providerNote(state.aiProvider);$('analysis-research-option').hidden=state.aiProvider!=='antigravity';$('analysis-background-research').checked=state.agyResearch;
+  $('analysis-model').textContent=(state.aiProvider==='antigravity'?'Antigravity model: '+(state.agyModel||'Account default'):'Local model: '+state.aiModel);
+  $('analysis-mode').value=providerMode(state.aiProvider);
+}
+function renderAIModels(provider=$('ai-provider').value||state.aiProvider){
   const select=$('ai-model');select.replaceChildren();
-  const names=state.aiModels.map(m=>m.name);if(state.aiModel&&!names.includes(state.aiModel))names.unshift(state.aiModel);
-  if(!names.length)select.append(new Option('Check connection to list models',''));
-  for(const name of names)select.append(new Option(name,name));select.value=state.aiModel;
+  const choices=provider==='antigravity'?[{name:'',displayName:'Account default'},...state.agyModels.filter(m=>m.name)]:state.aiModels;
+  const chosen=provider==='antigravity'?state.agyModel:state.aiModel;
+  if(chosen&&!choices.some(m=>m.name===chosen))choices.unshift({name:chosen});
+  if(!choices.length)choices.push({name:'',displayName:'Check provider to list models'});
+  for(const m of choices)select.append(new Option(m.displayName||m.name,m.name));select.value=chosen;
+  $('ai-provider-note').textContent=providerNote(provider);$('ai-background-research').parentElement.hidden=provider!=='antigravity';
 }
 async function checkAI(){
-  $('ai-check').disabled=true;$('ai-connection').textContent='Connecting to local Ollama…';
-  const draft=$('ai-model').value;
-  try{const data=await get('/api/ai/models');state.aiModels=data.models;renderAIModels();
-    if(state.aiModels.some(m=>m.name===draft))$('ai-model').value=draft;
-    else if(!state.aiModels.some(m=>m.name===state.aiModel))$('ai-model').value=state.aiModels[0]?.name||'';
-    $('ai-connection').textContent=`Connected to ${data.endpoint} · ${data.models.length} local model(s). Choose a model and Save changes.`;
+  const provider=$('ai-provider').value,draft=$('ai-model').value;
+  $('ai-check').disabled=true;$('ai-connection').textContent=provider==='antigravity'?'Checking Antigravity CLI models…':'Connecting to local Ollama…';
+  try{const data=await get('/api/ai/models?provider='+provider);if(provider==='antigravity'){state.agyModels=data.models;writeStore('news-osint.agy-models',data.models);}else state.aiModels=data.models;if($('ai-provider').value!==provider)return;renderAIModels(provider);if(data.models.some(m=>m.name===draft))$('ai-model').value=draft;
+    $('ai-connection').textContent=`${data.endpoint} · ${data.models.length} model choices. Save changes to apply.`;
   }catch(error){$('ai-connection').textContent=error.message;}finally{$('ai-check').disabled=false;}
 }
-// A saved model that was removed from Ollama would make every analysis fail; fall back quietly.
 async function syncAIModel(){
-  try{const data=await get('/api/ai/models');state.aiModels=data.models;const names=data.models.map(m=>m.name);
-    if(names.length&&!names.includes(state.aiModel)){state.aiModel=names.includes(DEFAULT_AI_MODEL)?DEFAULT_AI_MODEL:names[0];writeStore('news-osint.ai-model',state.aiModel);}
-    renderAIModels();
-  }catch{}
+  if(state.aiProvider!=='ollama'){renderAIModels(state.aiProvider);return;}
+  try{const data=await get('/api/ai/models');state.aiModels=data.models;const names=data.models.map(m=>m.name);if(names.length&&!names.includes(state.aiModel)){state.aiModel=names.includes(DEFAULT_AI_MODEL)?DEFAULT_AI_MODEL:names[0];writeStore('news-osint.ai-model',state.aiModel);}renderAIModels('ollama');}catch{}
 }
+$('ai-provider').addEventListener('change',()=>{renderAIModels();$('daily-ai-detail').value=providerMode($('ai-provider').value);$('ai-connection').textContent='';});
+$('analysis-provider').addEventListener('change',async()=>{state.aiProvider=$('analysis-provider').value;writeStore('news-osint.ai-provider',state.aiProvider);invalidateAnalysis();analysisProviderUI();if(state.aiProvider==='ollama'){ $('analysis-run').disabled=true;try{await syncAIModel();analysisProviderUI();}finally{$('analysis-run').disabled=!!state.analysisBusy;}}});
+$('analysis-background-research').addEventListener('change',invalidateAnalysis);
 async function aiRequest(path,data){
   const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-News-OSINT':'ai'},body:JSON.stringify(data)});
-  const result=await response.json();if(!response.ok)throw new Error(result.error||'Local AI request failed.');return result;
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');return result;
 }
 async function streamAnalysis(data,onProgress){
   const response=await fetch('/api/ai/analyze-stream',{method:'POST',headers:{'Content-Type':'application/json','X-News-OSINT':'ai'},body:JSON.stringify(data)});
@@ -114,8 +122,7 @@ function openAnalysis(item){
   state.analysisItem=item;state.analysisToken=(state.analysisToken||0)+1;
   $('analysis-url').value=item.url;updateAnalysisSourceLink();
   hideSelectionTools();$('analysis-story-title').textContent=item.title;$('analysis-results').replaceChildren();$('analysis-status').textContent='';
-  $('analysis-model').textContent='Local model: '+(state.aiModel||'Select one in Local AI settings');
-  $('analysis-mode').value=readStore('news-osint.ai-mode','quick')==='detailed'?'detailed':'quick';
+  analysisProviderUI();
   restorePoliticalContext(readStore('news-osint.ai-context',politicalContexts.auto));
   const recent=state.recentContexts?.[item.id]||{};for(const key of ['text','source','date'])$('analysis-recent-'+key).value=recent[key]||'';
   invalidateAnalysis();$('analysis-text').value='';$('analysis-kind').value='extracted';
@@ -124,8 +131,9 @@ function openAnalysis(item){
 }
 function renderAnalysis(data){
   const out=$('analysis-results');out.replaceChildren();
-  out.append(make('p',`${data.model} · ${data.mode==='quick'?'Quick':'Detailed'} · ${data.kind==='rss'?'RSS excerpt':data.kind==='extracted'?'Extracted page text':'Pasted / edited text'} · ${data.characters.toLocaleString()} characters · ${new Date(data.analyzedAt*1000).toLocaleString()} · generated in ${data.seconds}s`,'analysis-meta'));
+  out.append(make('p',`${data.provider==='antigravity'?'Antigravity':'Ollama'} · ${data.model} · ${data.mode==='quick'?'Brief':'Detailed'} · ${data.kind==='rss'?'RSS excerpt':data.kind==='extracted'?'Extracted page text':'Pasted / edited text'} · ${data.characters.toLocaleString()} characters · ${new Date(data.analyzedAt*1000).toLocaleString()} · generated in ${data.seconds}s`,'analysis-meta'));
   function list(title,items){out.append(make('h3',title));const ul=make('ul');for(const text of items)ul.append(make('li',text));out.append(ul);}
+  if(data.story_explanation)out.append(make('h3','What the story is about'),make('p',data.story_explanation,'analysis-story-explanation'));
   list('Summary',data.summary);list('Claims made by the text — unverified',data.claims);
   out.append(make('h3','Political context'),make('p','Selected context: '+data.context));
   const backdrop=data.political_context;if(backdrop){out.append(make('p','From the article: '+backdrop.article),make('p','From supplied context: '+backdrop.supplied),make('p','Unknowns / conflicts: '+backdrop.unknowns));}
@@ -133,7 +141,9 @@ function renderAnalysis(data){
   const partisan=data.partisan_alignment;if(partisan)out.append(make('h3','Partisan alignment: '+partisan.stance),make('p','Target: '+partisan.target),make('p',partisan.rationale));
   const recent=data.recentContext;
   if(recent?.text){const notes=make('section',undefined,'analysis-context-note');notes.append(make('h3','Additional context supplied — unverified'),make('p',recent.text));if(recent.source){const source=make('p','Source: ');source.append(link(recent.source,recent.source));notes.append(source);}if(recent.date)notes.append(make('p','Context date: '+recent.date));out.append(notes);}
-  out.append(make('h3','Supporting quotations'));
+  if(data.researched_context){out.append(make('h3','Researched political background'),make('p',data.researched_context,'analysis-story-explanation'));}
+  if(data.background_sources?.length){out.append(make('h3','Background references — separate from article evidence'));const references=make('ol');for(const source of data.background_sources){const li=make('li');li.value=source.number||0;li.append(link(source.title||source.url,source.url),make('p',(source.date||'Date unavailable')+' · '+source.relevance));references.append(li);}out.append(references);}
+  out.append(make('h3','Supporting article quotations'));
   if(!data.evidence.length)out.append(make('p','No matching supporting quotations were returned.'));
   for(const entry of data.evidence){const quote=make('blockquote');quote.append(make('q',entry.quote),make('p',entry.explanation),make('small','Supports: '+(entry.supports==='both'?'policy ideology and partisan alignment':entry.supports==='partisan'?'partisan alignment':'policy ideology')));out.append(quote);}
   list('Limitations',data.limitations);
@@ -160,7 +170,7 @@ $('analysis-pdf').addEventListener('click',()=>{
 });
 $('ai-check').addEventListener('click',checkAI);
 $('analysis-close').addEventListener('click',()=>{$('analysis-dialog').close();});
-$('analysis-settings').addEventListener('click',()=>{$('analysis-dialog').close();openSettings();});
+$('analysis-settings').addEventListener('click',async()=>{$('analysis-dialog').close();await openSettings();daily.tab('ai');});
 $('analysis-rss').addEventListener('click',useRSS);
 $('analysis-url').addEventListener('input',updateAnalysisSourceLink);
 $('analysis-paste').addEventListener('click',async()=>{
@@ -192,15 +202,15 @@ $('analysis-run').addEventListener('click',async()=>{
   const text=$('analysis-text').value.trim(),context=selectedPoliticalContext();
   if(text.length<200){$('analysis-status').textContent='Supply at least 200 characters. Load article text or paste a longer excerpt.';return;}
   if(!context){$('analysis-status').textContent='Enter the political context for the assessment.';return;}
-  invalidateAnalysis();state.analysisBusy=true;$('analysis-status').textContent='Analyzing locally… This can take a few minutes. Closing the panel lets it continue; reopen Analyze to see progress.';
+  invalidateAnalysis();state.analysisBusy=true;$('analysis-status').textContent='Analyzing with '+(state.aiProvider==='antigravity'?'Antigravity':'Ollama')+'… This can take a few minutes. Closing the panel lets it continue; reopen Analyze to see progress.';
   const controls=[...document.querySelectorAll('.analysis-inputs button,.analysis-inputs input,.analysis-inputs textarea,.analysis-inputs select')];controls.forEach(el=>el.disabled=true);
-  const mode=$('analysis-mode').value;writeStore('news-osint.ai-context',context);writeStore('news-osint.ai-mode',mode);
+  const mode=$('analysis-mode').value;writeStore('news-osint.ai-mode.'+state.aiProvider,mode);state.agyResearch=$('analysis-background-research').checked;writeStore('news-osint.agy-research',state.agyResearch);writeStore('news-osint.ai-context',context);if(state.aiProvider==='ollama')writeStore('news-osint.ai-mode',mode);
   const started=Date.now();let progress={stage:'checking',characters:0};
-  function showProgress(){const seconds=Math.floor((Date.now()-started)/1000),labels={checking:'Checking local model / saved results',loading:'Loading model / reading article',generating:'Generating analysis',retrying:'Retrying with a shorter structured response',validating:'Checking supporting quotations'};
-    $('analysis-status').textContent=`${labels[progress.stage]||'Analyzing locally'} · ${seconds}s elapsed`+(progress.characters?` · ${progress.characters.toLocaleString()} response characters received`:'')+'. You can close and reopen this panel while it runs.';
+  function showProgress(){const seconds=Math.floor((Date.now()-started)/1000),labels={antigravity:'Antigravity researching / composing the report',checking:'Checking provider / saved results',loading:'Loading model / reading article',generating:'Generating analysis',retrying:'Retrying with a shorter structured response',validating:'Checking supporting quotations'};
+    $('analysis-status').textContent=`${labels[progress.stage]||'Analyzing'} · ${seconds}s elapsed`+(progress.characters?` · ${progress.characters.toLocaleString()} response characters received`:'')+'. You can close and reopen this panel while it runs.';
   }
   showProgress();const ticker=setInterval(showProgress,1000);
-  try{const data=await streamAnalysis({model:state.aiModel,title:state.analysisItem.title,text,kind:$('analysis-kind').value,context,mode,publication:state.analysisItem.source||'',published:state.analysisItem.published||'',recent_context:{text:$('analysis-recent-text').value.trim(),source:$('analysis-recent-source').value.trim(),date:$('analysis-recent-date').value}},event=>{progress=event;showProgress();});clearInterval(ticker);renderAnalysis(data);$('analysis-status').textContent=data.cached?'Loaded saved analysis.':`Analysis ready in ${data.seconds}s. Matching requests reuse saved results for up to 30 days.`;}
+  try{const data=await streamAnalysis({provider:state.aiProvider,model:state.aiProvider==='antigravity'?state.agyModel:state.aiModel,background_research:state.agyResearch,url:$('analysis-url').value,title:state.analysisItem.title,text,kind:$('analysis-kind').value,context,mode,publication:state.analysisItem.source||'',published:state.analysisItem.published||'',recent_context:{text:$('analysis-recent-text').value.trim(),source:$('analysis-recent-source').value.trim(),date:$('analysis-recent-date').value}},event=>{progress=event;showProgress();});clearInterval(ticker);renderAnalysis(data);$('analysis-status').textContent=data.cached?'Loaded saved analysis.':`Analysis ready in ${data.seconds}s. Matching requests reuse saved results for up to ${data.provider==='antigravity'?'24 hours':'30 days'}.`;}
 
   catch(error){$('analysis-status').textContent=error.message;}finally{clearInterval(ticker);state.analysisBusy=false;controls.forEach(el=>el.disabled=false);$('analysis-extract').disabled=!!state.extracting;$('analysis-rss').disabled=!(state.analysisItem.summary||'').trim();}
 });
@@ -300,7 +310,7 @@ async function openSettings() {
     $('map-style-choice').value=state.mapMode;
     $('marker-style-choice').value=state.markerStyle;
     $('marker-size-choice').value=state.markerSize;
-    renderAIModels();
+    $('ai-provider').value=state.aiProvider;$('ai-background-research').checked=state.agyResearch;renderAIModels(state.aiProvider);
     daily.prepareSettings();$('settings-status').textContent='';$('add-feed-form').reset();$('settings-dialog').showModal();
   } catch(error){toast(error.message);}
   finally{$('settings-open').disabled=false;}
@@ -319,7 +329,7 @@ async function saveSettings() {
     applyMapMode($('map-style-choice').value);
     state.markerStyle=$('marker-style-choice').value;state.markerSize=$('marker-size-choice').value;
     writeStore('news-osint.marker-options',{style:state.markerStyle,size:state.markerSize});updateMarkerAppearance();
-    state.aiModel=$('ai-model').value;writeStore('news-osint.ai-model',state.aiModel);
+    state.aiProvider=$('ai-provider').value;writeStore('news-osint.ai-provider',state.aiProvider);if(state.aiProvider==='antigravity'){state.agyModel=$('ai-model').value;writeStore('news-osint.agy-model',state.agyModel);}else{state.aiModel=$('ai-model').value;writeStore('news-osint.ai-model',state.aiModel);}state.agyResearch=$('ai-background-research').checked;writeStore('news-osint.agy-research',state.agyResearch);
     const previousMapHome=JSON.stringify(researchMapHome());daily.saveSettings();const home=researchMapHome();if(home&&JSON.stringify(home)!==previousMapHome)state.map?.flyTo({center:[home.lon,home.lat],zoom:8});writeStore('news-osint.ai-context',politicalContexts[$('daily-ai-context').value]);$('settings-dialog').close();toast('Settings saved.');if(sourcesChanged&&state.appView==='desk')loadNews();
   } catch(error){$('settings-status').textContent=error.message;}
   finally{$('settings-save').disabled=false;}

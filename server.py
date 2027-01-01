@@ -2,6 +2,7 @@
 """News-OSINT: loopback-only, standard-library backend. No subscriptions."""
 import argparse
 import local_ai
+import antigravity_ai
 from daily_services import DailyServices
 import concurrent.futures
 import datetime
@@ -654,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.respond(json.dumps({'error': str(exc)}).encode(), 'application/json', 400)
         except OSError:
-            message = 'Local AI request failed. Check Ollama and try again.' if ai else 'Feed could not be fetched. Check the URL and connection.' if self.path == '/api/sources/test' else 'Feed settings could not be saved.' if settings else 'The article reader could not start. Use Open in browser instead.'
+            message = 'AI request failed. Check the selected provider and try again.' if ai else 'Feed could not be fetched. Check the URL and connection.' if self.path == '/api/sources/test' else 'Feed settings could not be saved.' if settings else 'The article reader could not start. Use Open in browser instead.'
             self.respond(json.dumps({'error': message}).encode(), 'application/json', 503)
 
     def stream_analysis(self, data):
@@ -678,8 +679,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError) as exc:
             emit({'type': 'error', 'error': str(exc)})
         except Exception as exc:
-            self.log_error('Local AI stream failed: %s', type(exc).__name__)
-            emit({'type': 'error', 'error': 'Analysis could not complete. Check Ollama and try again.'})
+            self.log_error('AI stream failed: %s', type(exc).__name__)
+            emit({'type': 'error', 'error': 'Analysis could not complete. Check the selected AI provider and try again.'})
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
@@ -696,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
                       '/api/daily/sports': lambda: daily.sports(params),
                       '/api/daily/teams': lambda: daily.teams(params),
                       '/api/health': lambda: {'app': 'news-osint', 'version': VERSION},
-                      '/api/ai/models': local_ai.models,
+                      '/api/ai/models': lambda: antigravity_ai.models() if params.get('provider')=='antigravity' else local_ai.models(),
                       '/api/theme': theme, '/api/news': lambda: news(params),
                       '/api/sources': lambda: {'sources': sources()},
                       '/api/places': lambda: places(params.get('q', '')),

@@ -1,6 +1,6 @@
 # The Daily · News-OSINT
 
-A standalone newspaper front page and local research desk for Omarchy. No paid accounts or API keys.
+A standalone newspaper front page and research desk for Omarchy. Core features and local Ollama analysis need no paid accounts or API keys; optional Antigravity analysis uses your signed-in account and its quota.
 
 ```sh
 git clone https://github.com/vandrare/news-osint.git
@@ -17,9 +17,9 @@ to use an existing browser instead.
 
 ## The Daily (0.2)
 
-The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. Entering Research Desk on desktop restores the three-column layout, including the map/Wikipedia column. On small screens, Filters and Map remain toggleable overlays. A headline opens the floating reader; **Research this story** extracts local headline/excerpt suggestions, fills Search coverage with the strongest subject, and runs the search using the desk’s current source/date filters. The starting article stays visible above results, with clickable terms for refinement. Suggestions are heuristic and editable; no Ollama request is made. **Analyze** opens local Ollama analysis.
+The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. Entering Research Desk on desktop restores the three-column layout, including the map/Wikipedia column. On small screens, Filters and Map remain toggleable overlays. A headline opens the floating reader; **Research this story** extracts local headline/excerpt suggestions, fills Search coverage with the strongest subject, and runs the search using the desk’s current source/date filters. The starting article stays visible above results, with clickable terms for refinement. Suggestions are heuristic and editable; no Ollama request is made. **Analyze** opens an analysis panel with Antigravity and local Ollama providers.
 
-Settings now has General, News, Weather, Sports, Appearance, and Local AI tabs. Advanced options live in accordions. The last settings tab is remembered; Cancel discards edits. Configure startup view, refresh interval, front-page sources, date range, reading size, forecast components, leagues, and favorite teams there. Editions offer 7 (default), 9, 11, or 13 headlines, giving one lead story followed by complete pairs. Slots are shared evenly among selected feeds using their latest stories; spare slots are randomly distributed across feeds with remaining stories, and shortages are filled from the others. The selected stories retain newest-first display order. The updated edition starts at 7; subsequent saved choices are retained.
+Settings now has General, News, Weather, Sports, Appearance, and AI tabs. Advanced options live in accordions. The last settings tab is remembered; Cancel discards edits. Configure startup view, refresh interval, front-page sources, date range, reading size, forecast components, leagues, and favorite teams there. Editions offer 7 (default), 9, 11, or 13 headlines, giving one lead story followed by complete pairs. Slots are shared evenly among selected feeds using their latest stories; spare slots are randomly distributed across feeds with remaining stories, and shortages are filled from the others. The selected stories retain newest-first display order. The updated edition starts at 7; subsequent saved choices are retained.
 
 The first edition reads Isobar’s saved location and units without changing Isobar. You can import them again or select a separate city or coordinates in Settings → Weather. Forecasts come from Open-Meteo and refresh every ten minutes while visible. A condition icon appears beside the current temperature. Settings → Weather offers Colorful (natural weather colors, default) or Theme-aware (the active theme’s accent) icons for current conditions and daily forecasts. NWS alerts appear above the temperature, ordered by severity, with expandable descriptions, instructions, expiry, and links to the official forecast. Alerts refresh every five minutes; expired, test, and canceled alerts are excluded. Outside NWS U.S. coverage or when a check fails, the section explicitly labels the limitation instead of claiming there are no alerts. Windy’s interactive radar appears below the forecast and can expand into the larger weather popup, with an external Windy link as a fallback. Both Windy maps follow the weather location by default, or can use a separate location selected in Settings → Weather. Research Desk can keep its last map position (default), or use the weather or Windy location as its map home. Windy retains its branding, colors, legend, and playback controls. The inline embed unloads when the front page is hidden, and the popup embed unloads when closed. Forecast refreshes do not reload the inline map. Video is deferred.
 
@@ -228,15 +228,13 @@ profile do not run in this separate app profile.
 The MapLibre bundle and its license are stored in `static/vendor/` so the app
 does not fetch executable JavaScript from a CDN at startup.
 
-## Local AI analysis
+## AI analysis: Antigravity or Ollama
 
-Ollama is optional. News-OSINT works normally without it. In **Settings → Local AI**,
-use **Check connection / refresh models**, select an installed local model, and
-save. The default is `daily` (an Ollama name for the day-to-day model) when installed;
-a saved model that is no longer installed falls back to it. No model is downloaded automatically.
-The backend talks directly to `http://127.0.0.1:11434`; cloud models are excluded.
-The integration follows Ollama's [chat API](https://docs.ollama.com/api/chat) and
-[structured output schema](https://docs.ollama.com/capabilities/structured-outputs).
+**Settings → AI** selects the provider, its model, background-research preference, and default report depth. Antigravity is the default provider, using your existing signed-in `agy` CLI account; **Detailed** is its default mode. **Account default** uses your account’s current model, or click **Check provider / refresh models** and pin a model explicitly. No API key or new subscription is created by this app. Provider selection is also available in the analysis panel, and Brief/Detailed preferences are remembered separately for each provider. Failures never switch providers silently.
+
+Antigravity is contacted only when you request analysis or explicitly check its models. There is no quota polling, automatic login, timer, or sign-in command. If authentication expires, sign in separately with `agy login` and retry. Article text and supplied context are sent to Antigravity when that provider is selected. Optional public background research returns a separate context explanation with numbered source links and dates; these references do not count as article quotations and are not independently fact-checked by the app. Runs use temporary workspaces, stdin prompt input, per-run denial of file/terminal/MCP/interactive-browser actions, and a bounded timeout. Background research can be disabled. The integration uses the documented [Antigravity headless CLI](https://antigravity.google/docs/cli/headless/).
+
+Ollama remains the local provider. Select it in Settings → AI and check its models. The backend talks directly to `http://127.0.0.1:11434`, excluding remote/cloud Ollama tags. No model is downloaded automatically. The default local model is `daily` when installed; a removed local model can fall back to an installed local model. Ollama uses only the article and user-supplied context, without web research. It follows the [chat API](https://docs.ollama.com/api/chat) and [structured output schema](https://docs.ollama.com/capabilities/structured-outputs).
 
 Use **Analyze** on a news or saved story. The panel defaults to **Extracted page text** and automatically attempts to load
 the article when opened. It stays editable during loading; late responses do not
@@ -262,10 +260,10 @@ Israeli, UK, European/EU, international/geopolitics, nonpolitical, or **Custom c
 Local US analysis focuses on local policy framing rather than assuming national
 party affiliation. Custom context supports other countries and regional contexts;
 existing saved context text is retained. The last context used for analysis is
-remembered. Choose **Quick** (default) for up to two short summary points, claims, and
+remembered. Choose **Brief** (Ollama’s initial default) for up to two short summary points, claims, and
 supporting quotations, or **Detailed** for a fuller report. The selected mode is
 remembered and recorded in the report/PDF. Both modes analyze the same supplied
-text and use the same uncertainty and quotation checks. Then use **Analyze text**. Results contain a summary,
+text and use the same uncertainty and quotation checks. Then use **Analyze text**. Detailed reports now explain the story before the summary. Results contain a summary,
 claims made by the text, political context, a **Policy ideology** assessment and rationale, a separate **Partisan alignment** stance/target/rationale, supporting quotations, and limitations. Opposition to a government is not automatically left-wing or right-wing. The prompt uses the selected country’s context and does not infer an article’s framing from remembered author or publisher reputation. Quotations must match supplied text (ignoring whitespace), or
 they are removed. RSS excerpts cannot receive a definitive leaning label, and
 each political assessment requires a matching article quotation tagged as supporting policy ideology, partisan alignment, or both. Background notes cannot provide article evidence. This verifies
@@ -274,15 +272,15 @@ analysis, not a fact check, publisher rating, or calibrated confidence score.
 
 **Recent context · optional** accepts up to 4,000 characters of background notes, plus a source/URL and date. Notes remain separate from the article and are treated as unverified user-supplied material, not instructions or independently checked facts. The results distinguish article context, supplied context, and unknowns/conflicts. Empty or unusable optional context fields are explicitly marked as not established with a limitation, rather than discarding an otherwise usable report. Notes are retained per story for the current app session. The report/PDF includes the supplied text, source, date, and unverified label. Missing metadata and post-cutoff events are not guessed.
 
-Analysis runs only on demand, one generation at a time, with a four-minute request timeout. Quick mode allows 1,800 output tokens and Detailed 3,000. If a response is truncated, the app retries once with shorter instructions and up to 4,096 output tokens, respecting reported context headroom and the remaining time budget. Partial JSON is never displayed as a completed analysis. Live progress shows model checking/loading, response generation,
+Analysis runs only on demand, one generation at a time, with a four-minute request timeout. Ollama Brief mode allows 1,800 output tokens and Detailed 4,096, with a longer explanation target of up to 1,000 words overall. If an Ollama response is truncated, the app retries once with shorter instructions and up to 4,096 Brief / 6,144 Detailed output tokens, respecting reported context headroom and the remaining time budget. Partial JSON is never displayed as a completed analysis. Live progress shows model checking/loading, response generation,
 quotation validation, elapsed time, and received response characters. These are
 observed stages rather than a completion percentage; partial model output is not
 displayed as validated analysis. The model stays loaded for 5 idle minutes after
 a generation to reduce reload delays. Thinking remains off and the context
 window stays at 12,288 tokens in both modes. Closing the panel lets the request finish; click Analyze to reopen it.
-Exact results are cached locally for 30 days, keyed by source text, title, political
-context, recent notes/source/date, article metadata, model digest, source type, Quick/Detailed mode, and analysis version. Article downloads still
-contact the publisher; inference is sent only to the local Ollama service.
+Exact Ollama results are cached locally for 30 days (Antigravity: 24 hours), separately keyed by provider/model, background-research choice where applicable, source text, title, political
+context, recent notes/source/date, article metadata, model digest, source type, Brief/Detailed mode, and analysis version. Article downloads still
+contact the publisher; inference goes to the explicitly selected provider. External background research is available only through Antigravity.
 Cached analysis contains generated summaries and quoted passages in the app's
 existing cache directory. Model selection and political context are saved in the
 local browser profile. Use **Save to PDF…** below a completed analysis to open Chromium's print dialog.
