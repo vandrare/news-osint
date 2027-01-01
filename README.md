@@ -17,7 +17,7 @@ to use an existing browser instead.
 
 ## The Daily (0.2)
 
-The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. A headline opens the floating reader; **Research this story** selects it in the desk, and **Analyze** opens local Ollama analysis.
+The full-width front page brings selected RSS headlines, weather, sports, and saved clippings together. Switch to **Research Desk** for the existing three-column workspace. A headline opens the floating reader; **Research this story** extracts local headline/excerpt suggestions, fills Search coverage with the strongest subject, and runs the search using the desk’s current source/date filters. The starting article stays visible above results, with clickable terms for refinement. Suggestions are heuristic and editable; no Ollama request is made. **Analyze** opens local Ollama analysis.
 
 Settings now has General, News, Weather, Sports, Appearance, and Local AI tabs. Advanced options live in accordions. The last settings tab is remembered; Cancel discards edits. Configure startup view, refresh interval, front-page sources, date range, reading size, forecast components, leagues, and favorite teams there. Editions offer 7 (default), 9, 11, or 13 headlines, giving one lead story followed by complete pairs. Slots are shared evenly among selected feeds using their latest stories; spare slots are randomly distributed across feeds with remaining stories, and shortages are filled from the others. The selected stories retain newest-first display order. The updated edition starts at 7; subsequent saved choices are retained.
 

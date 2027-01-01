@@ -1,3 +1,4 @@
+import {storyResearchTerms,researchQuery} from './story-research.mjs';
 'use strict';
 import {storyThumbnail} from './story-media.mjs';
 import {createDaily} from './daily.mjs';
@@ -763,9 +764,26 @@ $('export').addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r=>r.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const a = make('a'); a.href = url; a.download = 'news-osint-' + new Date().toISOString().slice(0,10) + '.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
-const daily=createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,saveBookmarks,research:item=>{showAppView('desk');if(!state.items.some(i=>i.id===item.id))state.items.unshift(item);state.selected=item.id;setView('news');$('news-notice').hidden=false;$('news-notice').textContent='Selected from The Daily · '+item.title;}});
+const daily=createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,saveBookmarks,research:researchStory});
+function researchStory(item){
+  const terms=storyResearchTerms(item);
+  const context=$('story-research-context');context.replaceChildren();context.hidden=false;
+  context.append(make('span','FROM THE DAILY','eyebrow'),articleLink(item.title,item.url));
+  const note=make('p','Suggested terms from the headline and RSS excerpt. Using your current source and date filters. Edit Search coverage to refine.','muted');context.append(note);
+  const chips=make('div',undefined,'research-term-chips');context.append(chips);
+  function search(term){
+    $('query').value=researchQuery(term);state.selected=item.id;state.view='news';switchSearchTab('news');
+    document.body.classList.remove('hide-left','map-expanded');$('expand-map').textContent='⤢ Expand';
+    for(const chip of chips.children)chip.setAttribute('aria-pressed',String(chip.dataset.term===term));
+    loadNews();
+  }
+  for(const term of terms){const chip=button(term,()=>search(term));chip.dataset.term=term;chip.setAttribute('aria-pressed','false');chips.append(chip);}
+  context.append(button('Dismiss story context',()=>{context.hidden=true;context.replaceChildren();}));
+  showAppView('desk',{load:false});
+  if(terms.length)search(terms[0]);else{$('query').value='';$('query').focus();toast('No useful search terms found. Enter a subject in Search coverage.');}
+}
 function researchMapHome(){const p=daily.prefs;return p.researchMapHome==='weather'?p.location:p.researchMapHome==='windy'?(p.mapFollowWeather?p.location:p.mapLocation):null;}
-function showAppView(view){state.appView=view;const isDaily=view==='daily';$('daily-view').hidden=!isDaily;$('workspace').hidden=isDaily;document.body.classList.toggle('daily-mode',isDaily);$('daily-view-open').setAttribute('aria-pressed',String(isDaily));$('desk-view-open').setAttribute('aria-pressed',String(!isDaily));writeStore('news-osint.app-view',view);daily.activate(isDaily);if(!isDaily){if(!state.map&&!state.mapStarting){state.mapStarting=true;loadTheme().then(initMap).finally(()=>state.mapStarting=false);}else requestAnimationFrame(()=>state.map.resize());if(!state.items.length)loadNews({background:true});}}
+function showAppView(view,options={}){state.appView=view;const isDaily=view==='daily';$('daily-view').hidden=!isDaily;$('workspace').hidden=isDaily;document.body.classList.toggle('daily-mode',isDaily);$('daily-view-open').setAttribute('aria-pressed',String(isDaily));$('desk-view-open').setAttribute('aria-pressed',String(!isDaily));writeStore('news-osint.app-view',view);daily.activate(isDaily);if(!isDaily){if(!state.map&&!state.mapStarting){state.mapStarting=true;loadTheme().then(initMap).finally(()=>state.mapStarting=false);}else requestAnimationFrame(()=>state.map.resize());if(!state.items.length&&options.load!==false)loadNews({background:true});}}
 $('daily-view-open').onclick=()=>showAppView('daily');$('desk-view-open').onclick=() =>showAppView('desk');$('daily-desk-open').onclick=()=>showAppView('desk');$('daily-saved-open').onclick=()=>{showAppView('desk');setView('saved');};
 $('copyright-year').textContent=new Date().getFullYear();
 restoreFilters(readStore('news-osint.filters', {})); renderSaved(); applyLayout();

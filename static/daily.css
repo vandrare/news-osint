@@ -34,3 +34,5 @@ body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7
 @media(max-width:760px){#daily-news-body{grid-template-columns:1fr}.daily-story:not(.daily-lead) .news-thumbnail{width:100px;height:75px}.daily-lead .news-thumbnail{width:120px;height:90px}.story .news-thumbnail{width:100px;height:75px}}
 
 #daily-refresh{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+
+#story-research-context{padding:16px 26px;border-bottom:1px solid var(--line);background:var(--panel)}#story-research-context>a{display:block;font-size:13px;line-height:1.6;margin-top:8px;color:var(--fg)}#story-research-context p{font-size:11px;line-height:1.7;margin:8px 0}.research-term-chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.research-term-chips button{font-size:11px;padding:6px 9px}.research-term-chips button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--raised)}#story-research-context>button{font-size:10px;padding:5px 8px}
