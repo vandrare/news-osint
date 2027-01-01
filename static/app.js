@@ -100,6 +100,35 @@ async function streamAnalysis(data,onProgress){
   }if(buffer.trim())consume(buffer);if(!result)throw new Error('The analysis connection ended before a result arrived. Try again.');return result;}
   finally{reader.releaseLock();}
 }
+// The most recent job stays reachable even after another story is opened.
+function updateAnalysisIndicator(){
+  const job=state.analysisJob,control=$('analysis-indicator');
+  const status=state.analysisBusy?'running':!job?'idle':job.error?'error':job.unread?'ready':'viewed';
+  const label={idle:'Analysis',running:'Analyzing…',ready:'Analysis ready',viewed:'View analysis',error:'Analysis failed'}[status];
+  control.dataset.state=status;control.disabled=!job;$('analysis-indicator-label').textContent=label;
+  control.title=job?label+' — '+job.item.title:'Analyze a story to see progress here';
+  control.setAttribute('aria-label',control.title);
+}
+function showAnalysisJob(){
+  const job=state.analysisJob;if(!job)return;
+  if(!state.analysisBusy){
+    state.analysisToken=(state.analysisToken||0)+1;state.extractRequest=(state.extractRequest||0)+1;state.extracting=false;$('analysis-extract').disabled=false;state.analysisItem=job.item;state.aiProvider=job.provider;
+    analysisProviderUI();invalidateAnalysis();
+    for(const [id,value] of Object.entries(job.inputs)){const el=$(id);if(el.type==='checkbox')el.checked=value;else el.value=value;}
+    state.agyResearch=$('analysis-background-research').checked;
+    $('analysis-story-title').textContent=job.item.title;
+    $('analysis-custom-context').hidden=$('analysis-context').value!=='custom';
+    $('analysis-source-note').textContent=job.sourceNote;updateAnalysisSourceLink();analysisTextChanged();
+    $('analysis-rss').disabled=!(job.item.summary||'').trim();
+    if(job.data)renderAnalysis(job.data);
+    $('analysis-status').textContent=job.error||job.message;job.unread=false;
+  }
+  hideSelectionTools();$('analysis-dialog').showModal();updateAnalysisIndicator();
+}
+$('analysis-indicator').addEventListener('click',showAnalysisJob);
+// Wrapped mobile controls must stay above the desk's fixed side panels.
+new ResizeObserver(()=>document.documentElement.style.setProperty('--app-header-height',document.querySelector('.app-header').getBoundingClientRect().height+'px')).observe(document.querySelector('.app-header'));
+updateAnalysisIndicator();
 function invalidateAnalysis(){ state.analysisReport=null;$('analysis-export').hidden=true;$('analysis-results').replaceChildren();$('analysis-status').textContent=''; }
 function analysisTextChanged(){
   $('analysis-count').textContent=`${$('analysis-text').value.length.toLocaleString()} / 20,000 characters · minimum 200`;
@@ -118,7 +147,8 @@ function updateAnalysisSourceLink(){
   try{const parsed=new URL(url);if(!['https:','http:'].includes(parsed.protocol))throw new Error();link.href=parsed.href;link.hidden=false;}catch{link.removeAttribute('href');link.hidden=true;}
 }
 function openAnalysis(item){
-  if(state.analysisBusy){$('analysis-dialog').showModal();return;}
+  if(state.analysisBusy){showAnalysisJob();return;}
+  if(state.analysisJob?.data&&state.analysisJob.item.id===item.id&&state.analysisJob.item.url===item.url){showAnalysisJob();return;}
   state.analysisItem=item;state.analysisToken=(state.analysisToken||0)+1;
   $('analysis-url').value=item.url;updateAnalysisSourceLink();
   hideSelectionTools();$('analysis-story-title').textContent=item.title;$('analysis-results').replaceChildren();$('analysis-status').textContent='';
@@ -202,17 +232,19 @@ $('analysis-run').addEventListener('click',async()=>{
   const text=$('analysis-text').value.trim(),context=selectedPoliticalContext();
   if(text.length<200){$('analysis-status').textContent='Supply at least 200 characters. Load article text or paste a longer excerpt.';return;}
   if(!context){$('analysis-status').textContent='Enter the political context for the assessment.';return;}
-  invalidateAnalysis();state.analysisBusy=true;$('analysis-status').textContent='Analyzing with '+(state.aiProvider==='antigravity'?'Antigravity':'Ollama')+'… This can take a few minutes. Closing the panel lets it continue; reopen Analyze to see progress.';
+  invalidateAnalysis();state.analysisBusy=true;$('analysis-status').textContent='Analyzing with '+(state.aiProvider==='antigravity'?'Antigravity':'Ollama')+'… This can take a few minutes. Closing the panel lets it continue; use Analyzing… in the header to reopen it.';
+  state.analysisJob={item:{...state.analysisItem},provider:state.aiProvider,inputs:Object.fromEntries([...document.querySelectorAll('#analysis-dialog input[id],#analysis-dialog select[id],#analysis-dialog textarea[id]')].map(el=>[el.id,el.type==='checkbox'?el.checked:el.value])),sourceNote:$('analysis-source-note').textContent,unread:false};
+  updateAnalysisIndicator();$('analysis-announcement').textContent='Analysis started for '+state.analysisJob.item.title;
   const controls=[...document.querySelectorAll('.analysis-inputs button,.analysis-inputs input,.analysis-inputs textarea,.analysis-inputs select')];controls.forEach(el=>el.disabled=true);
   const mode=$('analysis-mode').value;writeStore('news-osint.ai-mode.'+state.aiProvider,mode);state.agyResearch=$('analysis-background-research').checked;writeStore('news-osint.agy-research',state.agyResearch);writeStore('news-osint.ai-context',context);if(state.aiProvider==='ollama')writeStore('news-osint.ai-mode',mode);
   const started=Date.now();let progress={stage:'checking',characters:0};
   function showProgress(){const seconds=Math.floor((Date.now()-started)/1000),labels={antigravity:'Antigravity researching / composing the report',checking:'Checking provider / saved results',loading:'Loading model / reading article',generating:'Generating analysis',retrying:'Retrying with a shorter structured response',validating:'Checking supporting quotations'};
-    $('analysis-status').textContent=`${labels[progress.stage]||'Analyzing'} · ${seconds}s elapsed`+(progress.characters?` · ${progress.characters.toLocaleString()} response characters received`:'')+'. You can close and reopen this panel while it runs.';
+    $('analysis-status').textContent=`${labels[progress.stage]||'Analyzing'} · ${seconds}s elapsed`+(progress.characters?` · ${progress.characters.toLocaleString()} response characters received`:'')+'. You can close this panel; the header indicator will let you know when the analysis is ready.';
   }
   showProgress();const ticker=setInterval(showProgress,1000);
-  try{const data=await streamAnalysis({provider:state.aiProvider,model:state.aiProvider==='antigravity'?state.agyModel:state.aiModel,background_research:state.agyResearch,url:$('analysis-url').value,title:state.analysisItem.title,text,kind:$('analysis-kind').value,context,mode,publication:state.analysisItem.source||'',published:state.analysisItem.published||'',recent_context:{text:$('analysis-recent-text').value.trim(),source:$('analysis-recent-source').value.trim(),date:$('analysis-recent-date').value}},event=>{progress=event;showProgress();});clearInterval(ticker);renderAnalysis(data);$('analysis-status').textContent=data.cached?'Loaded saved analysis.':`Analysis ready in ${data.seconds}s. Matching requests reuse saved results for up to ${data.provider==='antigravity'?'24 hours':'30 days'}.`;}
+  try{const data=await streamAnalysis({provider:state.aiProvider,model:state.aiProvider==='antigravity'?state.agyModel:state.aiModel,background_research:state.agyResearch,url:$('analysis-url').value,title:state.analysisItem.title,text,kind:$('analysis-kind').value,context,mode,publication:state.analysisItem.source||'',published:state.analysisItem.published||'',recent_context:{text:$('analysis-recent-text').value.trim(),source:$('analysis-recent-source').value.trim(),date:$('analysis-recent-date').value}},event=>{progress=event;showProgress();});clearInterval(ticker);renderAnalysis(data);const job=state.analysisJob;job.data=data;job.unread=!$('analysis-dialog').open||document.hidden;job.message=data.cached?'Loaded saved analysis.':`Analysis ready in ${data.seconds}s. Matching requests reuse saved results for up to ${data.provider==='antigravity'?'24 hours':'30 days'}.`;$('analysis-status').textContent=job.message;$('analysis-announcement').textContent='Analysis ready for '+job.item.title+'. Use the header button to view the report.';}
 
-  catch(error){$('analysis-status').textContent=error.message;}finally{clearInterval(ticker);state.analysisBusy=false;controls.forEach(el=>el.disabled=false);$('analysis-extract').disabled=!!state.extracting;$('analysis-rss').disabled=!(state.analysisItem.summary||'').trim();}
+  catch(error){state.analysisJob.error=error.message;$('analysis-status').textContent=error.message;$('analysis-announcement').textContent='Analysis failed for '+state.analysisJob.item.title+'. Open the header indicator for details.';}finally{clearInterval(ticker);state.analysisBusy=false;updateAnalysisIndicator();controls.forEach(el=>el.disabled=false);$('analysis-extract').disabled=!!state.extracting;$('analysis-rss').disabled=!(state.analysisItem.summary||'').trim();}
 });
 
 const workspace=readStore('news-osint.workspace',{});

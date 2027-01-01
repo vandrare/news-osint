@@ -55,3 +55,16 @@ textarea{font:inherit;width:100%;background:var(--bg);color:var(--fg);border:1px
   .analysis-print-report blockquote{border-left:2pt solid #777;margin:10pt 0;padding:4pt 12pt;break-inside:avoid}
   .analysis-print-report blockquote p{font-size:10pt;color:#333}
 }
+
+/* Shared analysis control keeps the same footprint in both workspaces and states. */
+.header-actions{--header-button-height:32px}.header-actions button{height:var(--header-button-height)}
+#analysis-indicator{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:148px;line-height:14px;white-space:nowrap}
+#analysis-indicator img{width:16px;height:16px;flex-shrink:0;object-fit:contain}
+#analysis-indicator:disabled{cursor:default;opacity:.6}
+#analysis-indicator[data-state=running] img{animation:analysis-icon-spin 3s linear infinite}
+#analysis-indicator[data-state=ready],#analysis-indicator[data-state=error]{border-color:var(--accent);color:var(--accent)}
+.analysis-ready-dot{width:6px;height:6px;flex-shrink:0;border-radius:50%;background:var(--accent);visibility:hidden}
+#analysis-indicator[data-state=ready] .analysis-ready-dot,#analysis-indicator[data-state=error] .analysis-ready-dot{visibility:visible}
+@keyframes analysis-icon-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){.header-actions{--header-button-height:30px}#analysis-indicator{width:138px}.filters,.location-panel{top:var(--app-header-height,70px)}}
+@media(prefers-reduced-motion:reduce){#analysis-indicator[data-state=running] img{animation:none}}
