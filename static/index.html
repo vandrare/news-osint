@@ -31,11 +31,11 @@
       <div class="search-tabs" role="tablist" aria-label="Search type"><button id="tab-news" role="tab" aria-selected="true" aria-controls="news-controls">News</button><button id="tab-wikipedia" role="tab" aria-selected="false" aria-controls="wiki-controls" tabindex="-1">Wikipedia</button></div>
       <div id="news-controls" role="tabpanel" aria-labelledby="tab-news">
       <form id="search-form">
-        <label for="query">Search coverage</label><input id="query" placeholder='City, topic, or "exact phrase"' maxlength="500">
+        <label for="query">Search coverage</label><input id="query" enterkeyhint="search" placeholder='City, topic, or "exact phrase"' maxlength="500">
         <details class="search-help"><summary>Advanced search</summary><p>Words use AND. Use <code>OR</code> between alternatives, <code>"exact phrases"</code>, and <code>-word</code> to exclude. Google News searches your query directly; publisher feeds are filtered by their available headlines and excerpts.</p></details>
         <label for="hours">Published within</label><select id="hours"><option value="0">All available feed stories</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select>
         <fieldset id="source-filters"><legend>Sources</legend><p class="muted">Loading sources…</p></fieldset>
-        <button type="submit" class="primary">Search news <span>↗</span></button>
+        <button id="search-news" type="submit" class="primary"><span id="search-news-label">Search news</span><span aria-hidden="true">↗</span></button>
         <div class="button-pair"><button type="button" id="save-search">Save search</button><button type="button" id="google">Google News ↗</button></div>
       </form>
       <section class="sidebar-section"><label for="refresh">Auto refresh</label><select id="refresh"><option value="0">Off</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option></select></section>

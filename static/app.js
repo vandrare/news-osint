@@ -372,11 +372,13 @@ async function loadNews(options={}) {
   const request = ++state.request;
   const active = filters(); writeStore('news-osint.filters', active);
   $('stories').setAttribute('aria-busy', 'true'); $('refresh-now').disabled = true;
+  $('search-news').setAttribute('aria-busy','true');$('search-news-label').textContent='Searching…';
+  if(state.view!=='saved'){$('results-title').textContent=active.q?'Search coverage':'Latest coverage';$('result-count').textContent=active.q?'Searching for “'+active.q+'”…':'Checking selected feeds…';}
   $('footer-status').textContent = 'Checking sources…'; $('news-notice').hidden = true;
   try {
     const data = await get('/api/news?' + new URLSearchParams(active));
     if (request !== state.request) return;
-    state.items = data.items;writeStore('news-osint.last-news',{data,filters:active});
+    state.coverageQuery=active.q;state.items = data.items;writeStore('news-osint.last-news',{data,filters:active});
     if(state.view!=='saved')renderStories();syncMarkers();
     $('checked-at').textContent = 'Checked ' + new Date(data.checkedAt * 1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
     const health = $('source-health'); health.replaceChildren();
@@ -396,22 +398,23 @@ async function loadNews(options={}) {
     saveWorkspace();
   } catch (error) {
     if (request !== state.request) return;
-    const last=readStore('news-osint.last-news',null),matches=last&&JSON.stringify(last.filters)===JSON.stringify(active);
+    const last=readStore('news-osint.last-news',null),matches=last&&JSON.stringify(last.filters)===JSON.stringify(active);state.coverageQuery=active.q;
     if(matches){state.items=last.data.items;if(state.view!=='saved')renderStories();syncMarkers();}
     else if(state.view!=='saved'){state.items=[];renderStories();}
     $('news-notice').hidden = false; $('news-notice').textContent = error.message + (matches?' Showing saved results checked '+dateLabel(last.data.checkedAt)+'.':' No saved results for this search.');
     $('connection-status').textContent='Refresh unavailable · cached data only';
     $('footer-status').textContent = 'News refresh failed';
-  } finally { if (request === state.request) { $('stories').setAttribute('aria-busy', 'false'); $('refresh-now').disabled = false; } }
+    if(state.view!=='saved')$('result-count').textContent=(matches?'Saved results':'Search failed')+(active.q?' for “'+active.q+'”':'');
+  } finally { if (request === state.request) { $('stories').setAttribute('aria-busy', 'false'); $('refresh-now').disabled = false;$('search-news').setAttribute('aria-busy','false');$('search-news-label').textContent='Search news'; } }
 }
 
 function renderStories() {
   hideSelectionTools();
-  const saved=state.view==='saved';
+  const saved=state.view==='saved',query=state.coverageQuery??filters().q;
   const items=saved?Object.values(state.bookmarks).sort((a,b)=>b.savedAt-a.savedAt).map(record=>record.item):state.items;
   const groups=!saved&&$('group-coverage').checked?groupCoverage(items):items.map(item=>[item]);
-  $('results-title').textContent=saved?'Saved research':filters().q?'Search coverage':'Latest coverage';
-  $('result-count').textContent=`${items.length} ${saved?'saved stories':'stories'}`+(!saved&&groups.length<items.length?` · ${groups.length} groups`:'');
+  $('results-title').textContent=saved?'Saved research':query?'Search coverage':'Latest coverage';
+  $('result-count').textContent=`${items.length} ${saved?'saved stories':'stories'}`+(!saved&&groups.length<items.length?` · ${groups.length} groups`:'')+(!saved&&query?' for “'+query+'”':'');
   $('view-news').hidden=!saved;$('export-research').hidden=!saved;$('group-coverage').parentElement.hidden=saved;
   $('saved-view').setAttribute('aria-pressed',String(saved));
   $('checked-at').hidden=saved;$('refresh-now').hidden=saved;
@@ -765,6 +768,10 @@ function resizeDivider(id, side) {
 }
 
 $('search-form').addEventListener('submit', event => { event.preventDefault(); loadNews(); if (innerWidth <= 760) document.body.classList.add('hide-left'); });
+$('query').addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
+  event.preventDefault();if(!event.repeat)$('search-form').requestSubmit($('search-news'));
+});
 $('settings-open').addEventListener('click',openSettings);
 for(const id of ['settings-close','settings-cancel'])$(id).addEventListener('click',()=>$('settings-dialog').close());
 $('settings-save').addEventListener('click',saveSettings);

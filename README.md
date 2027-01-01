@@ -33,7 +33,7 @@ NHL, NFL, and MLB scores use public ESPN endpoints without keys. Each league dis
 
 - Resizable 25% search / 50% news / 25% map columns; collapsible sidebars and expanded map.
 - Google News RSS with query-specific searches, plus BBC World, Guardian World, Al Jazeera, NPR World, France 24.
-- Headline and publisher excerpt search with phrases, implicit AND, OR, and -exclusions.
+- Headline and publisher excerpt search with phrases, implicit AND, OR, and -exclusions. Enter in Search coverage submits the same search as Search news; the button and results header show progress, and completed results identify the submitted query.
 - Publication date and source filters; saved searches and optional auto refresh.
 - Manual Google News research links and CSV export.
 - Feed-supplied thumbnails appear to the left of story text with 15px spacing; missing or failed images leave a text-only story.

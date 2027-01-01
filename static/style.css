@@ -68,3 +68,5 @@ textarea{font:inherit;width:100%;background:var(--bg);color:var(--fg);border:1px
 @keyframes analysis-icon-spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.header-actions{--header-button-height:30px}#analysis-indicator{width:138px}.filters,.location-panel{top:var(--app-header-height,70px)}}
 @media(prefers-reduced-motion:reduce){#analysis-indicator[data-state=running] img{animation:none}}
+
+#search-news[aria-busy=true]{border-color:var(--accent)}#result-count{overflow-wrap:anywhere}
