@@ -274,8 +274,7 @@ analysis, not a fact check, publisher rating, or calibrated confidence score.
 
 **Recent context · optional** accepts up to 4,000 characters of background notes, plus a source/URL and date. Notes remain separate from the article and are treated as unverified user-supplied material, not instructions or independently checked facts. The results distinguish article context, supplied context, and unknowns/conflicts. Notes are retained per story for the current app session. The report/PDF includes the supplied text, source, date, and unverified label. Missing metadata and post-cutoff events are not guessed.
 
-Analysis runs only on demand, one generation at a time, with a four-minute request
-timeout. Live progress shows model checking/loading, response generation,
+Analysis runs only on demand, one generation at a time, with a four-minute request timeout. Quick mode allows 1,800 output tokens and Detailed 3,000. If a response is truncated, the app retries once with shorter instructions and up to 4,096 output tokens, respecting reported context headroom and the remaining time budget. Partial JSON is never displayed as a completed analysis. Live progress shows model checking/loading, response generation,
 quotation validation, elapsed time, and received response characters. These are
 observed stages rather than a completion percentage; partial model output is not
 displayed as validated analysis. The model stays loaded for 5 idle minutes after

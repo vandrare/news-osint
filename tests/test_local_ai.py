@@ -101,7 +101,7 @@ class LocalAITests(unittest.TestCase):
             finally:
                 local_ai.BUSY.release()
             with patch.object(local_ai, 'ollama', return_value={'done_reason': 'length'}):
-                with self.assertRaisesRegex(ValueError, 'output space'):
+                with self.assertRaisesRegex(ValueError, 'response budget'):
                     local_ai.analyze(data, uncached)
             self.assertFalse(local_ai.BUSY.locked())
             with patch.object(local_ai, 'ollama', return_value={'message': {'content': 'not JSON'}}):
@@ -217,3 +217,39 @@ class ComparativeAnalysisTests(unittest.TestCase):
     def test_invalid_context_alignment_and_evidence_axis_are_rejected(self):
         for change in [{'political_context':{}},{'partisan_alignment':{'stance':'left'}},{'evidence':[{'quote':'a disastrous policy','explanation':'Text','supports':'publication reputation'}]}]:
             with self.assertRaises(ValueError):local_ai.clean_result({**self.example(),**change},'a disastrous policy','pasted')
+
+class AnalysisOutputBudgetTests(unittest.TestCase):
+    def data(self):
+        return dict(model='qwen3:4b',text='They called it a disastrous policy. '*15,title='Policy debate',kind='pasted',context='UK politics',mode='quick')
+
+    def test_truncated_response_retries_once_with_bounded_larger_output(self):
+        installed={'models':[{'name':'qwen3:4b','digest':'one'}]}
+        result={'message':{'content':json.dumps(LocalAITests.example(self))},'done_reason':'stop'}
+        progress=[]
+        with patch.object(local_ai,'models',return_value=installed), patch.object(local_ai,'stream_chat',side_effect=[{'done_reason':'length','prompt_eval_count':5000},result]) as call:
+            value=local_ai.analyze(self.data(),lambda key,ttl,fn:(fn(),False),progress.append)
+            self.assertEqual(call.call_count,2)
+            self.assertEqual(call.call_args_list[0].args[0]['options']['num_predict'],1800)
+            self.assertEqual(call.call_args_list[1].args[0]['options']['num_predict'],3600)
+            self.assertIn('RETRY:',call.call_args_list[1].args[0]['messages'][0]['content'])
+            self.assertTrue(any(e['stage']=='retrying' for e in progress))
+            self.assertLessEqual(call.call_args.kwargs['timeout'],240)
+            self.assertEqual(value['partisan_alignment']['stance'],'critical')
+
+    def test_retry_stops_and_preserves_prompt_context_headroom(self):
+        installed={'models':[{'name':'qwen3:4b','digest':'one'}]}
+        with patch.object(local_ai,'models',return_value=installed), patch.object(local_ai,'ollama',return_value={'done_reason':'length','prompt_eval_count':10000}) as call:
+            with self.assertRaisesRegex(ValueError,'response budget'):
+                local_ai.analyze({**self.data(),'mode':'detailed'},lambda key,ttl,fn:(fn(),False))
+            self.assertEqual(call.call_count,2)
+            self.assertLessEqual(call.call_args.args[1]['options']['num_predict'],12288-10000-128)
+            self.assertFalse(local_ai.BUSY.locked())
+
+
+class CompleteCappedAnalysisTests(unittest.TestCase):
+    def test_complete_valid_json_at_limit_is_accepted(self):
+        data=AnalysisOutputBudgetTests.data(self)
+        with patch.object(local_ai,'models',return_value={'models':[{'name':'qwen3:4b','digest':'one'}]}), patch.object(local_ai,'ollama',return_value={'done_reason':'length','message':{'content':json.dumps(LocalAITests.example(self))}}) as call:
+            value=local_ai.analyze(data,lambda key,ttl,fn:(fn(),False))
+            self.assertEqual(value['leaning'],'left')
+            self.assertEqual(call.call_count,1)

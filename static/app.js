@@ -196,7 +196,7 @@ $('analysis-run').addEventListener('click',async()=>{
   const controls=[...document.querySelectorAll('.analysis-inputs button,.analysis-inputs input,.analysis-inputs textarea,.analysis-inputs select')];controls.forEach(el=>el.disabled=true);
   const mode=$('analysis-mode').value;writeStore('news-osint.ai-context',context);writeStore('news-osint.ai-mode',mode);
   const started=Date.now();let progress={stage:'checking',characters:0};
-  function showProgress(){const seconds=Math.floor((Date.now()-started)/1000),labels={checking:'Checking local model / saved results',loading:'Loading model / reading article',generating:'Generating analysis',validating:'Checking supporting quotations'};
+  function showProgress(){const seconds=Math.floor((Date.now()-started)/1000),labels={checking:'Checking local model / saved results',loading:'Loading model / reading article',generating:'Generating analysis',retrying:'Retrying with a shorter structured response',validating:'Checking supporting quotations'};
     $('analysis-status').textContent=`${labels[progress.stage]||'Analyzing locally'} · ${seconds}s elapsed`+(progress.characters?` · ${progress.characters.toLocaleString()} response characters received`:'')+'. You can close and reopen this panel while it runs.';
   }
   showProgress();const ticker=setInterval(showProgress,1000);

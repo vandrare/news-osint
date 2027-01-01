@@ -17,7 +17,7 @@ import urllib.request
 
 OLLAMA = 'http://127.0.0.1:11434'
 MAX_TEXT = 20000
-PROMPT_VERSION = 3
+PROMPT_VERSION = 4
 BUSY = threading.Lock()
 # Never inherit a proxy configuration for local model traffic.
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -38,15 +38,15 @@ def ollama(path, payload=None, timeout=5):
         raise ValueError('Ollama is unavailable or timed out. Check the local service and try again.') from exc
 
 
-def stream_chat(payload, progress):
+def stream_chat(payload, progress, timeout=240):
     request = urllib.request.Request(OLLAMA + '/api/chat', data=json.dumps({**payload, 'stream': True}).encode(),
                                      headers={'Content-Type': 'application/json'})
     content, size, last_update, started, final = [], 0, 0, time.monotonic(), None
     progress({'stage': 'loading', 'characters': 0})
     try:
-        with LOCAL.open(request, timeout=240) as response:
+        with LOCAL.open(request, timeout=timeout) as response:
             for line in response:
-                if time.monotonic() - started > 240:
+                if time.monotonic() - started > timeout:
                     raise ValueError('Analysis timed out. Try Quick mode or shorter text.')
                 if not line.strip():
                     continue
@@ -371,14 +371,44 @@ def analyze(data, cache, progress=None, activity_dir=None):
                              'including quotations. Use 1–2 short summary points, at most 2 claims, '
                              '1–2 short quotations with brief explanations when supported, '
                              'one sentence for each context field and each assessment rationale, and 1–2 limitations. Preserve uncertainty and evidence rules.')
+                # Bound individual fields as well as the overall prose target.
+                for field in ('summary','claims','limitations'):
+                    schema['properties'][field]['items']['maxLength'] = 240 if mode == 'quick' else 400
+                schema['properties']['rationale']['maxLength'] = 420 if mode == 'quick' else 800
+                for field in ('article','supplied','unknowns'):
+                    schema['properties']['political_context']['properties'][field]['maxLength'] = 320 if mode == 'quick' else 600
+                schema['properties']['partisan_alignment']['properties']['target']['maxLength'] = 200
+                schema['properties']['partisan_alignment']['properties']['rationale']['maxLength'] = 320 if mode == 'quick' else 600
+                schema['properties']['evidence']['items']['properties']['quote']['maxLength'] = 200 if mode == 'quick' else 320
+                schema['properties']['evidence']['items']['properties']['explanation']['maxLength'] = 240 if mode == 'quick' else 400
                 payload = {'model': model, 'messages': [
                     {'role': 'system', 'content': SYSTEM + brief + '\nSchema: ' + json.dumps(schema)},
                     {'role': 'user', 'content': json.dumps(material)}], 'format': schema,
                     'stream': False, 'think': False, 'keep_alive': '5m',
-                    'options': {'temperature': 0, 'num_ctx': 12288, 'num_predict': 1100 if mode == 'quick' else 1800}}
-                response = stream_chat(payload, report_progress) if progress else ollama('/api/chat', payload, timeout=240)
-                if response.get('done_reason') == 'length':
-                    raise ValueError('The model ran out of output space. Try shorter text or another model.')
+                    'options': {'temperature': 0, 'num_ctx': 12288, 'num_predict': 1800 if mode == 'quick' else 3000}}
+                deadline = start + 240
+                for attempt in range(2):
+                    remaining = max(1, deadline - time.monotonic())
+                    response = stream_chat(payload, report_progress, timeout=remaining) if progress else ollama('/api/chat', payload, timeout=remaining)
+                    if response.get('done_reason') != 'length':
+                        break
+                    # A provider can flag the limit immediately after a complete JSON object.
+                    try:
+                        complete = json.loads(response['message']['content'])
+                        clean_result(complete, text, kind, recent)
+                        break
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                    if attempt or deadline - time.monotonic() < 5:
+                        raise ValueError('The model exceeded the response budget within the time limit. Try Quick mode or shorter article/context text.')
+                    report_progress({'stage':'retrying','characters':0})
+                    payload = copy.deepcopy(payload)
+                    budget = min(4096, payload['options']['num_predict'] * 2)
+                    prompt_tokens = response.get('prompt_eval_count')
+                    if type(prompt_tokens) is int and prompt_tokens > 0:
+                        budget = min(budget, max(256, payload['options']['num_ctx'] - prompt_tokens - 128))
+                    payload['options']['num_predict'] = budget
+                    payload['messages'][0]['content'] += '\nRETRY: The previous response exceeded its output space. Restart the complete JSON from the beginning. Use shorter sentences, fewer claims and brief quotations; do not repeat the article or supplied context. Retain every required field and the uncertainty/evidence rules.'
                 try:
                     value = json.loads(response['message']['content'])
                 except (KeyError, TypeError, json.JSONDecodeError) as exc:
