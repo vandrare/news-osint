@@ -160,7 +160,7 @@ or status bar. Drag the narrow control strip to move it; resize the window edges
 Escape or Ctrl+W closes it. Alt+Left/Right navigates history and Ctrl+R reloads.
 **Open in browser** remains available for normal browsing. Publisher styling,
 cookie prompts, sign-ins, and paywalls remain in effect; only scrollbars are themed.
-The reader opens centered without animation or post-opening moves/resizes, capped at 1000 × 850 and scaled down on smaller displays. Oversized saved dimensions cannot turn it into a full-screen reader. Size preferences are stored in `reader/window.json` inside
+The reader opens centered without animation or post-opening moves/resizes, capped at 1280 × 1024 and scaled down on smaller displays. Oversized saved dimensions cannot turn it into a full-screen reader. Size preferences are stored in `reader/window.json` inside
 the app's state directory. A disconnected display falls back to a visible area.
 
 The reader uses the installed system Electron and a separate browser session in

@@ -34,6 +34,6 @@ test('reader opens centered and ignores saved position while retaining size',()=
 
 test('oversized saved reader geometry cannot fill the display',()=>{
  const area={x:0,y:30,width:3840,height:1600};const fitted=centeredBounds({x:-1272,y:-547,width:3832,height:1627},area);
- assert.equal(fitted.width,1000);assert.equal(fitted.height,850);
- assert.equal(fitted.x,1420);assert.equal(fitted.y,405);
+ assert.equal(fitted.width,1280);assert.equal(fitted.height,1024);
+ assert.equal(fitted.x,1280);assert.equal(fitted.y,318);
 });

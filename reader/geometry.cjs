@@ -18,7 +18,7 @@ function fitBounds(saved, areas, fallback) {
 }
 
 function centeredBounds(saved, area) {
-  const size={x:area.x,y:area.y,width:Math.min(validBounds(saved)?saved.width:1000,1000,Math.floor(area.width*.7)),height:Math.min(validBounds(saved)?saved.height:850,850,Math.floor(area.height*.8))};
+  const size={x:area.x,y:area.y,width:Math.min(validBounds(saved)?saved.width:1280,1280,Math.floor(area.width*.7)),height:Math.min(validBounds(saved)?saved.height:1024,1024,Math.floor(area.height*.8))};
   const fitted=fitBounds(size,[area],area);
   return {...fitted,x:Math.round(area.x+(area.width-fitted.width)/2),y:Math.round(area.y+(area.height-fitted.height)/2)};
 }
