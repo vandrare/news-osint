@@ -40,3 +40,5 @@ body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7
 /* Keep the research results within their column even with long story context. */
 #center{overflow:hidden}#center>.news-heading,#center>.news-meta,#center>.coverage-controls,#center>.notice{flex-shrink:0}#story-research-context{flex-shrink:0;max-height:35vh;overflow:auto;overflow-wrap:anywhere}#stories{min-height:0;overflow-wrap:anywhere}.story h3,.story p{overflow-wrap:anywhere}
 @media(min-width:761px){#workspace{grid-template-columns:minmax(180px,var(--left)) 6px minmax(0,1fr) 6px minmax(220px,var(--right))}}
+
+.reader-size-settings{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}.reader-size-settings label{font-size:12px}.reader-size-settings input{margin-top:8px}.reader-size-settings+p{margin-bottom:26px}

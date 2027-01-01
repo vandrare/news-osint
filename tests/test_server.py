@@ -157,7 +157,9 @@ class NewsTests(unittest.TestCase):
             self.assertEqual(server.open_reader(url), {'opened': True})
             args = start.call_args.args[0]
             self.assertEqual(args[-1], url)
-            self.assertEqual(args[-2], str(server.ROOT / 'reader/main.cjs'))
+            self.assertIn(str(server.ROOT / 'reader/main.cjs'), args)
+            self.assertIn('--reader-width=1280', args)
+            self.assertIn('--reader-height=1024', args)
             self.assertNotIn('shell', start.call_args.kwargs)
 
     def test_wikipedia_search_includes_people_without_coordinates(self):
@@ -255,3 +257,16 @@ class FeedThumbnailTests(unittest.TestCase):
         for image in ('javascript:alert(1)','data:image/svg+xml,test','https://user:pass@example.org/image.jpg',''):
             xml=f'<rss><channel><item><title>Story</title><link>https://example.org/story</link><enclosure type="image/jpeg" url="{image}"/></item></channel></rss>'
             self.assertIsNone(server.parse_feed(xml.encode(),'bbc')['items'][0]['thumbnail'])
+
+class ReaderSizeTests(unittest.TestCase):
+    def test_reader_custom_pixel_dimensions_are_literal_arguments(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(server,'STATE',Path(folder)), patch.object(server.shutil,'which',return_value='/usr/bin/electron'), patch.object(server.subprocess,'Popen') as spawn:
+            server.open_reader('https://example.org/story',900,700)
+            args=spawn.call_args.args[0]
+            self.assertIn('--reader-width=900',args)
+            self.assertIn('--reader-height=700',args)
+            self.assertEqual(args[-1],'https://example.org/story')
+
+    def test_reader_rejects_invalid_dimensions(self):
+        for width,height in [(0,700),(900,0),(True,700),(900,700.5),('900',700),(5000,700),(900,3000)]:
+            with self.assertRaises(ValueError):server.open_reader('https://example.org/story',width,height)

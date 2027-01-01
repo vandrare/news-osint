@@ -593,8 +593,10 @@ def article_url(value):
     return value
 
 
-def open_reader(url):
+def open_reader(url, width=1280, height=1024):
     url = article_url(url)
+    if type(width) is not int or not 480 <= width <= 4096 or type(height) is not int or not 360 <= height <= 2160:
+        raise ValueError('Reader width must be 480–4096 pixels and height 360–2160 pixels.')
     electron = shutil.which('electron')
     if not electron:
         raise OSError('Electron is not installed')
@@ -602,7 +604,7 @@ def open_reader(url):
     env = os.environ.copy()
     env.pop('ELECTRON_RUN_AS_NODE', None)
     with (STATE / 'reader.log').open('a') as log:
-        subprocess.Popen([electron, '--class=news-osint-reader', str(ROOT / 'reader/main.cjs'), url],
+        subprocess.Popen([electron, '--class=news-osint-reader', str(ROOT / 'reader/main.cjs'), f'--reader-width={width}', f'--reader-height={height}', url],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
                          start_new_session=True, cwd=ROOT)
     return {'opened': True}
@@ -645,7 +647,7 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/ai/extract': lambda: local_ai.extract(data.get('url')),
                 '/api/sources': lambda: save_sources(data.get('sources')),
                 '/api/sources/test': lambda: test_feed(data),
-                '/api/reader': lambda: open_reader(data.get('url')),
+                '/api/reader': lambda: open_reader(data.get('url'), data.get('width', 1280), data.get('height', 1024)),
             }
             result = actions[self.path]()
             self.respond(json.dumps(result).encode(), 'application/json')

@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
-const {validBounds,centeredBounds} = require('./geometry.cjs');
+const {centeredBounds,readerDimensions} = require('./geometry.cjs');
 
 app.setName('news-osint-reader');
 const statePath = process.env.NEWS_OSINT_READER_STATE || path.join(os.homedir(), '.local/state/news-osint/reader');
@@ -16,29 +16,7 @@ if (!ownInstance) app.quit();
 
 let win, article, theme, themeKey = '', cssKey, pendingUrl;
 let currentError = '', shellReady = false;
-let savedGeometryKey = '';
-const geometryPath = path.join(statePath,'window.json');
 const BAR = 36;
-function hyprClient() {
-  if (!process.env.HYPRLAND_INSTANCE_SIGNATURE) return null;
-  try {
-    return JSON.parse(execFileSync('hyprctl',['clients','-j'],{encoding:'utf8',timeout:1000}))
-      .find(client=>client.pid===process.pid && client.title==='News-OSINT Reader') || null;
-  } catch { return null; }
-}
-function saveGeometry() {
-  if (!win || win.isDestroyed() || win.isMinimized()) return;
-  const client = hyprClient();
-  // Hyprland can report a floating window as maximized to its Wayland client.
-  if (client ? (!client.floating || client.fullscreen) : (win.isMaximized() || win.isFullScreen())) return;
-  const bounds = client
-    ? {x:client.at[0],y:client.at[1],width:client.size[0],height:client.size[1]} : win.getNormalBounds();
-  if (!validBounds(bounds)) return;
-  const key = JSON.stringify(bounds);
-  if (key===savedGeometryKey) return;
-  try { fs.writeFileSync(geometryPath+'.tmp',key);fs.renameSync(geometryPath+'.tmp',geometryPath);savedGeometryKey=key; }
-  catch { /* A read-only state directory must not prevent article reading. */ }
-}
 function webUrl(value) {
   try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
@@ -103,9 +81,13 @@ function keyboard(event, input) {
 function createWindow() {
   shellReady=false;theme = readTheme(); themeKey = JSON.stringify(theme);
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  let saved;
-  try { saved=JSON.parse(fs.readFileSync(geometryPath,'utf8')); } catch { /* First launch. */ }
-  const bounds=centeredBounds(saved,area);
+  const dimensions=readerDimensions(process.argv);
+  const bounds=centeredBounds({x:0,y:0,...dimensions},area,dimensions);
+  if(process.env.HYPRLAND_INSTANCE_SIGNATURE){
+    // Set initial compositor geometry before mapping: no visible move or resize.
+    const rule=`if _G.news_osint_reader_rule then pcall(function() _G.news_osint_reader_rule:set_enabled(false) end) end; _G.news_osint_reader_rule=hl.window_rule({name="news-osint-reader-${process.pid}",match={class="^(electron|news-osint-reader)$",title="^News-OSINT Reader$"},float=true,center=true,no_anim=true,size={${bounds.width},${bounds.height}},suppress_event="maximize fullscreen"})`;
+    try{execFileSync('hyprctl',['eval',rule],{timeout:1500,stdio:'pipe'});}catch{/* Native geometry remains available on other compositor versions. */}
+  }
   win = new BrowserWindow({...bounds,
     minWidth:480,minHeight:360,frame:false,resizable:true,maximizable:false,fullscreenable:false,fullscreen:false,show:false,title:'News-OSINT Reader',
     backgroundColor:theme.accent,autoHideMenuBar:true,icon:path.join(__dirname,'../static/icon.svg'),
@@ -121,10 +103,6 @@ function createWindow() {
   session.on('will-download',event=>event.preventDefault());
   win.contentView.addChildView(article); layout();
   win.on('resize',layout);
-  win.on('close',saveGeometry);
-  win.on('move',saveGeometry);
-  const geometryTimer=setInterval(saveGeometry,1500);geometryTimer.unref();
-  win.on('closed',()=>clearInterval(geometryTimer));
   win.on('closed',()=>{if(!article.webContents.isDestroyed())article.webContents.close();win=null;});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',event=>event.preventDefault());

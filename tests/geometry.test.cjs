@@ -37,3 +37,13 @@ test('oversized saved reader geometry cannot fill the display',()=>{
  assert.equal(fitted.width,1280);assert.equal(fitted.height,1024);
  assert.equal(fitted.x,1280);assert.equal(fitted.y,318);
 });
+test('independent reader width and height options fit the screen',()=>{
+ const {readerDimensions}=require('../reader/geometry.cjs');
+ assert.deepEqual(readerDimensions(['--reader-width=1600','--reader-height=700']),{width:1600,height:700});
+ assert.deepEqual(readerDimensions(['--reader-width=bad','--reader-height=500']),{width:1280,height:500});
+ const large={x:0,y:0,width:3840,height:1600},desired={width:1600,height:700};
+ assert.equal(centeredBounds({x:0,y:0,...desired},large,desired).width,1600);
+ assert.equal(centeredBounds({x:0,y:0,...desired},large,desired).height,700);
+ const short={x:0,y:0,width:1920,height:720},fit=centeredBounds({x:0,y:0,width:1100,height:1024},short,{width:1100,height:1024});
+ assert.equal(fit.width,1100);assert.ok(fit.height<720);
+});

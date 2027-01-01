@@ -17,10 +17,18 @@ function fitBounds(saved, areas, fallback) {
     y:Math.round(Math.max(area.y,Math.min(y,area.y+area.height-height))),width,height};
 }
 
-function centeredBounds(saved, area) {
-  const size={x:area.x,y:area.y,width:Math.min(validBounds(saved)?saved.width:1280,1280,Math.floor(area.width*.7)),height:Math.min(validBounds(saved)?saved.height:1024,1024,Math.floor(area.height*.8))};
+function centeredBounds(saved, area, maximum={width:1280,height:1024}) {
+  const size={x:area.x,y:area.y,width:Math.min(validBounds(saved)?saved.width:maximum.width,maximum.width,Math.floor(area.width*.7)),height:Math.min(validBounds(saved)?saved.height:maximum.height,maximum.height,Math.floor(area.height*.8))};
   const fitted=fitBounds(size,[area],area);
   return {...fitted,x:Math.round(area.x+(area.width-fitted.width)/2),y:Math.round(area.y+(area.height-fitted.height)/2)};
 }
 
-module.exports = {validBounds,fitBounds,centeredBounds};
+function readerDimensions(argv){
+  const dimension=(key,min,max,fallback)=>{
+    const arg=argv.find(value=>value.startsWith('--reader-'+key+'='));
+    const value=arg&&Number(arg.split('=')[1]);return Number.isInteger(value)&&value>=min&&value<=max?value:fallback;
+  };
+  return {width:dimension('width',480,4096,1280),height:dimension('height',360,2160,1024)};
+}
+
+module.exports = {validBounds,fitBounds,centeredBounds,readerDimensions};

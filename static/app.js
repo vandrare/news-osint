@@ -16,7 +16,7 @@ async function get(url) { const response = await fetch(url); const data = await 
 function link(label, url) { const el = make('a', label); try { if (!['http:', 'https:'].includes(new URL(url).protocol)) return make('span', label); } catch { return make('span', label); } el.href = url; el.target = '_blank'; el.rel = 'noopener noreferrer'; return el; }
 function button(text, onClick) { const el = make('button', text); el.type = 'button'; el.addEventListener('click', onClick); return el; }
 async function openInReader(url) {
-  const response=await fetch('/api/reader',{method:'POST',headers:{'Content-Type':'application/json','X-News-OSINT':'reader'},body:JSON.stringify({url})});
+  const response=await fetch('/api/reader',{method:'POST',headers:{'Content-Type':'application/json','X-News-OSINT':'reader'},body:JSON.stringify({url,width:daily.prefs.readerWidth,height:daily.prefs.readerHeight})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'The article reader could not start.');
   $('footer-status').textContent='Opened in floating reader';
 }
@@ -300,6 +300,7 @@ async function openSettings() {
 }
 
 async function saveSettings() {
+  for(const id of ['daily-reader-width','daily-reader-height'])if(!$(id).checkValidity()){daily.tab('appearance');$(id).reportValidity();return;}
   for(const input of document.querySelectorAll('.source-editor input:not([type=checkbox])'))if(!input.checkValidity()){daily.tab('news');input.reportValidity();return;}
   const previous=new Set((state.sources||[]).filter(s=>s.enabled).map(s=>s.id));
   const selected=new Set(filters().sources.split(','));$('settings-save').disabled=true;$('settings-status').textContent='Saving…';
