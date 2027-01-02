@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {panelSettings,matchesTopic,regionalStories,perspectives} from '../static/edition-utils.mjs';
+import {panelSettings,matchesTopic,regionalStories,perspectives,agendaGroups} from '../static/edition-utils.mjs';
 const story=(title,source='A',url=source)=>({title,summary:'',source,sourceId:source,url});
 test('panel preferences preserve order, deduplicate and ignore unknown panels',()=>{
  const p=panelSettings({order:['agenda','bad','agenda'],enabled:['agenda','agenda','bad'],limit:20});
@@ -24,4 +24,11 @@ test('perspectives requires separate publishers and separate article URLs',()=>{
  assert.equal(perspectives([story(title,'A','shared'),story(title,'B','shared')]).length,0);
  assert.equal(perspectives([story(title),story(title,'B')])[0].length,2);
  assert.equal(perspectives([story(title),story('Unrelated sports competition result','B')]).length,0);
+});
+
+test('agenda groups events by their selected-zone date and puts today before future all-day entries',()=>{
+ const events=[{title:'Later all day',allDay:true,start:'2027-01-03T00:00:00-07:00'},{title:'Tonight',allDay:false,start:'2027-01-02T06:30:00Z'},{title:'Ongoing',allDay:true,start:'2026-12-31T00:00:00-07:00'},{title:'Next day',allDay:false,start:'2027-01-02T17:00:00Z'}];
+ const result=agendaGroups(events,'America/Phoenix','2027-01-01');
+ assert.deepEqual(result.map(g=>g.date),['2027-01-01','2027-01-02','2027-01-03']);
+ assert.deepEqual(result[0].events.map(e=>e.title),['Ongoing','Tonight']);
 });

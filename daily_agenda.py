@@ -81,7 +81,9 @@ class Agenda:
             (self.root / 'feed.json').unlink(missing_ok=True)
             return self.settings()
 
-    def today(self, now=None):
+    def today(self, now=None, days=1):
+        if days not in (1, 14):
+            raise ValueError("Choose a one-day or fourteen-day agenda.")
         with LOCK:
             config = self.read('settings.json')
             if not config.get('url'):
@@ -89,7 +91,7 @@ class Agenda:
             zone = timezone(config['timezone'])
             now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(zone)
             start = dt.datetime.combine(now.date(), dt.time(), zone)
-            end = dt.datetime.combine(now.date() + dt.timedelta(days=1), dt.time(), zone)
+            end = dt.datetime.combine(now.date() + dt.timedelta(days=days), dt.time(), zone)
             old = self.read('feed.json')
             fingerprint = hashlib.sha256(config['url'].encode()).hexdigest()
             if old.get('key') != fingerprint:
@@ -126,6 +128,6 @@ class Agenda:
             except (ValueError, OverflowError, KeyError, IndexError):
                 raise ValueError('Some calendar dates or recurrence rules could not be read. Open Google Calendar to check the full agenda.') from None
             unique = {event['id']: event for event in events}
-            events = sorted(unique.values(), key=lambda e: (not e['allDay'], e['start'], e['title']))
+            events = sorted(unique.values(), key=lambda e: (max(now.date().isoformat(), e['start'][:10]), not e['allDay'], e['start'], e['title']))
             if len(records) > 10000: skipped += len(records) - 10000
-            return {**self.settings(), 'date': now.date().isoformat(), 'events': events[:100], 'total': len(events), 'stale': stale, 'fetchedAt': data['fetchedAt'], 'provider': 'Google Calendar · iCal', 'notice': f'{skipped} event series use unsupported recurrence rules; check the full calendar.' if skipped else '', 'url': 'https://calendar.google.com/calendar/u/0/r/day/' + now.strftime('%Y/%m/%d')}
+            return {**self.settings(), 'date': now.date().isoformat(), 'days': days, 'throughDate': (end.date()-dt.timedelta(days=1)).isoformat(), 'events': events[:100], 'total': len(events), 'stale': stale, 'fetchedAt': data['fetchedAt'], 'provider': 'Google Calendar · iCal', 'notice': f'{skipped} event series use unsupported recurrence rules; check the full calendar.' if skipped else '', 'url': 'https://calendar.google.com/calendar/u/0/r/day/' + now.strftime('%Y/%m/%d')}

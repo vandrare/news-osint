@@ -21,6 +21,19 @@ class NewsTests(unittest.TestCase):
         self.state_patch.stop()
         self.state_dir.cleanup()
 
+    def test_local_briefing_uses_google_independent_of_feed_settings(self):
+        now=time.time();item={'id':'a','url':'https://example.org/a','title':'City story','timestamp':now}
+        old={**item,'id':'old','url':'https://example.org/old','timestamp':now-172800}
+        status={'id':'google','status':'ok'}
+        with patch.object(server,'sources',return_value=[]), patch.object(server,'load_feed',return_value=([item,item,old],status)) as load:
+            result=server.local_news({'city':'Saint Paul, Minnesota','hours':'24'})
+        self.assertEqual(len(result['items']),1);self.assertEqual(result['provider'],'Google News')
+        key,url,source=load.call_args.args
+        self.assertEqual(key,'google');self.assertTrue(source['enabled']);self.assertIn('news.google.com/rss/search?',url)
+        self.assertIn('Saint+Paul',url)
+        for params in [{'city':''},{'city':'a'*181},{'city':'Phoenix','hours':'nan'},{'city':'Phoenix','hours':'inf'}]:
+            with self.assertRaises(ValueError):server.local_news(params)
+
     def test_theme_includes_current_name_and_fallback(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(Path, 'home', return_value=Path(folder)):
             self.assertEqual(server.theme()['name'], 'Default')

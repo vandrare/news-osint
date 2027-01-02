@@ -11,6 +11,7 @@ import email.utils
 import hashlib
 import html
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -320,6 +321,30 @@ def news(params):
         seen.add(signature)
         filtered.append(item)
     return dict(items=filtered, sources=statuses, collected=len(items), checkedAt=time.time())
+
+
+def local_news(params):
+    """Local Briefing always queries Google News, independently of feed settings."""
+    city = params.get('city', '').strip()
+    if not city or len(city) > 180:
+        raise ValueError('Choose a Local Briefing city in Settings → The Daily.')
+    try:
+        hours = float(params.get('hours', 24))
+    except (TypeError, ValueError):
+        raise ValueError('Invalid date range.') from None
+    if not math.isfinite(hours):
+        raise ValueError('Invalid date range.')
+    hours = max(0, min(hours, 24 * 365))
+    source = dict(id='google', name=FEEDS['google'][0], url=FEEDS['google'][1], enabled=True)
+    items, status = load_feed('google', google_feed_url(city, hours), source)
+    cutoff = time.time() - hours * 3600 if hours else 0
+    seen, selected = set(), []
+    for item in sorted(items, key=lambda i: i.get('timestamp') or 0, reverse=True):
+        if item['url'] in seen or hours and (item.get('timestamp') is None or item['timestamp'] < cutoff):
+            continue
+        seen.add(item['url'])
+        selected.append(item)
+    return dict(items=selected, sources=[status], checkedAt=time.time(), city=city, provider='Google News')
 
 
 def places(query):
@@ -694,7 +719,8 @@ class Handler(BaseHTTPRequestHandler):
             daily = DailyServices(fetch, cached)
             routes = {'/api/daily/defaults': daily.defaults,
                       '/api/daily/calendar-settings': lambda: Agenda(STATE, fetch).settings(),
-                      '/api/daily/agenda': lambda: Agenda(STATE, fetch).today(),
+                      '/api/daily/agenda': lambda: Agenda(STATE, fetch).today(days=14),
+                      '/api/daily/local-news': lambda: local_news(params),
                       '/api/daily/history': lambda: daily.history(params),
                       '/api/daily/places': lambda: daily.places(params.get('q', '')),
                       '/api/daily/weather': lambda: daily.weather(params),

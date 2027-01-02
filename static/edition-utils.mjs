@@ -15,4 +15,10 @@ export function regionalStories(items){
 export function perspectives(items){
   return groupCoverage(items).map(group=>{const publishers=new Set(),urls=new Set();return group.filter(item=>{const publisher=(item.source||item.sourceId||'').toLowerCase();if(publishers.has(publisher)||urls.has(item.url))return false;publishers.add(publisher);urls.add(item.url);return true;});}).filter(group=>group.length>=2);
 }
-export function dayKey(zone){const parts=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(type=>parts.find(p=>p.type===type).value).join('-');}
+export function dayKey(zone,date=new Date()){const parts=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);return ['year','month','day'].map(type=>parts.find(p=>p.type===type).value).join('-');}
+
+export function agendaGroups(events,zone,today=dayKey(zone)){
+  const groups=new Map();
+  for(const event of events){const date=dayKey(zone,new Date(event.start)),key=date<today?today:date;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(event);}
+  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([date,events])=>({date,events:events.sort((a,b)=>Number(!a.allDay)-Number(!b.allDay)||a.start.localeCompare(b.start))}));
+}

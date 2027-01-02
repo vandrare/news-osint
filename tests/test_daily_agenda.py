@@ -73,6 +73,20 @@ class AgendaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Calendar unavailable'):self.service.today(NOW)
         self.service.configure({'remove':True,'timezone':'UTC'});self.assertFalse(self.service.today(NOW)['configured'])
 
+    def test_fourteen_days_end_is_exclusive_and_sorted_by_day(self):
+        self.payload=ics('UID:today\r\nDTSTART:20270101T170000Z\r\nSUMMARY:Today timed','UID:tomorrow\r\nDTSTART;VALUE=DATE:20270102\r\nSUMMARY:Tomorrow all day','UID:last\r\nDTSTART:20270115T063000Z\r\nSUMMARY:Day fourteen','UID:outside\r\nDTSTART:20270115T070000Z\r\nSUMMARY:Outside window')
+        result=self.service.today(NOW,days=14)
+        self.assertEqual(result['days'],14);self.assertEqual(result['throughDate'],'2027-01-14')
+        self.assertEqual([e['title'] for e in result['events']],['Today timed','Tomorrow all day','Day fourteen'])
+        with self.assertRaises(ValueError):self.service.today(NOW,days=100)
+
+    def test_fourteen_days_recurring_meetings_span_dst(self):
+        self.service.configure({'timezone':'America/New_York','label':'Family'})
+        self.payload=ics('UID:repeat\r\nDTSTART;TZID=America/New_York:20270310T090000\r\nRRULE:FREQ=DAILY;COUNT=10\r\nSUMMARY:Daily')
+        result=self.service.today(dt.datetime(2027,3,10,15,tzinfo=dt.timezone.utc),days=14)
+        self.assertEqual(len(result['events']),10)
+        self.assertIn('T09:00:00-05:00',result['events'][0]['start']);self.assertIn('T09:00:00-04:00',result['events'][-1]['start'])
+
     def test_history_extracts_attributed_links(self):
         data={'selected':[{'year':1900,'text':'Historical event','pages':[{'title':'Example','content_urls':{'desktop':{'page':'https://en.wikipedia.org/wiki/Example'}}}]}]}
         service=DailyServices(lambda u:json.dumps(data),lambda key,ttl,fn,**kw:(fn(),False))
