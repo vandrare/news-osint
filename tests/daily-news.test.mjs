@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {balancedHeadlines,feedViewSources,feedViewKey,cachedFeedView} from '../static/daily-news.mjs';
+import {balancedHeadlines,editionHeadlineLimit,feedViewSources,feedViewKey,cachedFeedView} from '../static/daily-news.mjs';
 const sources=['a','b','c','d','e'];
 const stories=(ids=sources,n=10)=>ids.flatMap(sourceId=>Array.from({length:n},(_,i)=>({id:sourceId+i,url:`https://example.org/${sourceId}/${i}`,sourceId,timestamp:100-i})));
 const counts=items=>Object.fromEntries(sources.map(id=>[id,items.filter(i=>i.sourceId===id).length]));
@@ -11,7 +11,7 @@ test('sixteen across five feeds gives each three and one random extra',()=>{
  assert.ok(result.every((x,i)=>!i||result[i-1].timestamp>=x.timestamp));
 });
 test('all display limits fill evenly and redistribute shortages',()=>{
- for(const limit of [7,9,11,13]){
+ for(const limit of [6,8,10,12,14]){
   const result=balancedHeadlines(stories(),sources,limit,()=>.2),values=Object.values(counts(result));
   assert.equal(result.length,limit);assert.ok(Math.max(...values)-Math.min(...values)<=1);
  }
@@ -19,6 +19,11 @@ test('all display limits fill evenly and redistribute shortages',()=>{
  const result=balancedHeadlines(input,sources,16,()=>.2);
  assert.equal(result.length,16);assert.equal(counts(result).a,1);assert.equal(counts(result).e,0);
  const remainder=['b','c','d'].map(id=>counts(result)[id]);assert.ok(Math.max(...remainder)-Math.min(...remainder)<=1);
+});
+test('edition counts retain valid choices and migrate odd counts to the next complete pair',()=>{
+ for(const value of [6,8,10,12,14])assert.equal(editionHeadlineLimit(value),value);
+ for(const [old,value] of [[7,8],[9,10],[11,12],[13,14],[16,14],[4,6]])assert.equal(editionHeadlineLimit(old),value);
+ for(const invalid of [undefined,null,'8',NaN,0,-1,8.5])assert.equal(editionHeadlineLimit(invalid),8);
 });
 test('few stories, duplicate URLs, disabled sources, and more feeds than slots',()=>{
  const input=stories(['a'],2);assert.equal(balancedHeadlines([...input,...input,...stories(['x'])],sources,8).length,2);

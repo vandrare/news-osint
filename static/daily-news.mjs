@@ -1,3 +1,7 @@
+// Keep complete pairs in two-column editions; round older odd choices up.
+export function editionHeadlineLimit(value){
+  return Number.isInteger(value)&&value>0?Math.min(14,Math.max(6,Math.ceil(value/2)*2)):8;
+}
 export function feedViewSources(sources,view){
   const enabled=(sources||[]).filter(source=>source.enabled);
   return view==='all'?enabled:enabled.filter(source=>'feed:'+source.id===view);

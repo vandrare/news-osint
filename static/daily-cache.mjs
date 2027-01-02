@@ -10,7 +10,7 @@ export function cachedSection(cache,section,prefs){
   const record=cache?.version===1?cache[section]:null;
   if(!record||record.key!==editionKey(prefs,section)||!Number.isFinite(record.savedAt)||record.savedAt<=0||record.savedAt>Date.now()+60000)return null;
   const d=record.data;
-  if(section==='news'&&(!Array.isArray(d?.items)||d.items.length>13||!d.items.every(i=>i&&typeof i.id==='string'&&typeof i.title==='string'&&typeof i.url==='string'&&typeof i.source==='string'&&(!i.summary||typeof i.summary==='string'))))return null;
+  if(section==='news'&&(!Array.isArray(d?.items)||d.items.length>14||!d.items.every(i=>i&&typeof i.id==='string'&&typeof i.title==='string'&&typeof i.url==='string'&&typeof i.source==='string'&&(!i.summary||typeof i.summary==='string'))))return null;
   if(section==='weather'&&(!d?.current||!d.hourly||!d.daily||!Array.isArray(d.daily.time)||!Array.isArray(d.hourly.time)))return null;
   if(section==='sports'&&(!d||typeof d!=='object'||Array.isArray(d)))return null;
   return record;

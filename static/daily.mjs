@@ -1,11 +1,11 @@
 import {createEdition} from './edition.mjs';
 import {SECTION_MENU,sectionMenuSettings} from './edition-utils.mjs';
-import {balancedHeadlines,feedViewSources,feedViewKey,cachedFeedView} from './daily-news.mjs';
+import {balancedHeadlines,editionHeadlineLimit,feedViewSources,feedViewKey,cachedFeedView} from './daily-news.mjs';
 import {storyThumbnail} from './story-media.mjs';
 import {DAILY_CACHE_KEY,editionKey,feedSignature,cachedSection} from './daily-cache.mjs';
 // The front page has its own feed selection; Research Desk filters stay independent.
 export function createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,research,searchTopic,saveBookmarks}) {
-  let prefs={startView:'daily',refreshMinutes:15,units:'imperial',location:null,newsSources:null,headlineLimit:7,editionSelectionVersion:2,newsHours:24,weatherEnabled:true,weatherIcons:'colorful',hourlyEnabled:true,forecastEnabled:true,radarEnabled:true,weatherMapPin:true,alertsEnabled:true,mapFollowWeather:true,mapLocation:null,researchMapHome:'remember',leagues:['nhl','nfl','mlb'],favorites:{},sportsNews:true,sportsNewsLimit:2,sportsLimit:2,readerWidth:1280,readerHeight:1024,readingSize:'comfortable',serif:true,...readStore('news-osint.daily-settings',{})};
+  let prefs={startView:'daily',refreshMinutes:15,units:'imperial',location:null,newsSources:null,headlineLimit:8,editionSelectionVersion:3,newsColumns:2,newsHours:24,weatherEnabled:true,weatherIcons:'colorful',hourlyEnabled:true,forecastEnabled:true,radarEnabled:true,weatherMapPin:true,alertsEnabled:true,mapFollowWeather:true,mapLocation:null,researchMapHome:'remember',leagues:['nhl','nfl','mlb'],favorites:{},sportsNews:true,sportsNewsLimit:2,sportsLimit:2,readerWidth:1280,readerHeight:1024,readingSize:'comfortable',serif:true,...readStore('news-osint.daily-settings',{})};
   const sportsLeagues=['nhl','nfl','mlb','pga'];
   prefs.sectionMenu=sectionMenuSettings(prefs.sectionMenu);
   const sectionAnchors=new Map(SECTION_MENU.map(([id,,target])=>[id,id==='feeds'?$('daily-feeds-menu'):document.querySelector('.edition-nav a[href="#'+target+'"]')]));
@@ -26,8 +26,8 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     }
   }
   if(prefs.pgaSectionVersion!==1){prefs.leagues=[...new Set([...prefs.leagues,'pga'])];prefs.pgaSectionVersion=1;}
-  // One lead story plus complete pairs below it; retain subsequent saved choices.
-  if(readStore('news-osint.daily-settings',{}).editionSelectionVersion!==2||![7,9,11,13].includes(prefs.headlineLimit)){prefs.headlineLimit=7;prefs.editionSelectionVersion=2;}
+  prefs.headlineLimit=editionHeadlineLimit(prefs.headlineLimit);prefs.editionSelectionVersion=3;
+  if(![1,2].includes(prefs.newsColumns))prefs.newsColumns=2;
   if(!Number.isInteger(prefs.sportsNewsLimit)||prefs.sportsNewsLimit<1||prefs.sportsNewsLimit>5)prefs.sportsNewsLimit=2;
   // Preserve the old shared limit/show-hide choice until individual counts are saved.
   const previousNewsCount=prefs.sportsNews===false?0:prefs.sportsNewsLimit,savedNewsCounts=prefs.sportsNewsLimits||{};
@@ -87,7 +87,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     writeStore(DAILY_CACHE_KEY,cache);return record;
   }
   function savedNotice(record){$('daily-updated').textContent='Saved edition · '+savedTime(record.savedAt);$('connection-status').textContent='Coverage saved · checking feeds';}
-  const fields={'start-view':'startView','refresh-minutes':'refreshMinutes',units:'units','headline-limit':'headlineLimit','news-hours':'newsHours','weather-enabled':'weatherEnabled','weather-icons':'weatherIcons','hourly-enabled':'hourlyEnabled','forecast-enabled':'forecastEnabled','radar-enabled':'radarEnabled','weather-map-pin':'weatherMapPin','alerts-enabled':'alertsEnabled','map-follow-weather':'mapFollowWeather','research-map-home':'researchMapHome','sports-limit':'sportsLimit','reader-width':'readerWidth','reader-height':'readerHeight','reading-size':'readingSize',serif:'serif'};
+  const fields={'start-view':'startView','refresh-minutes':'refreshMinutes',units:'units','headline-limit':'headlineLimit','news-hours':'newsHours','weather-enabled':'weatherEnabled','weather-icons':'weatherIcons','hourly-enabled':'hourlyEnabled','forecast-enabled':'forecastEnabled','radar-enabled':'radarEnabled','weather-map-pin':'weatherMapPin','alerts-enabled':'alertsEnabled','map-follow-weather':'mapFollowWeather','research-map-home':'researchMapHome','sports-limit':'sportsLimit','reader-width':'readerWidth','reader-height':'readerHeight','reading-size':'readingSize','news-columns':'newsColumns',serif:'serif'};
   const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   const stamp=d=>`${d.stale?'Cached · ':''}${d.provider} · checked ${time(d.fetchedAt)}`;
   const msg=(el,text)=>$(el).replaceChildren(make('p',text,'muted'));
@@ -102,7 +102,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     for(const [i,d] of shapes.entries()){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);path.setAttribute('class','weather-icon-'+roles[i]);svg.append(path);}return svg;
   }
   const edition=createEdition({$,make,button,link,articleLink,get,readStore,writeStore,state,dailyPrefs:()=>prefs,openSettings,settingsTab:tab,research,searchTopic});
-  function apply(){feedChoices();applySectionMenu();$('daily-sports').style.setProperty('--sports-columns',String(Math.max(1,prefs.leagues.length)));$('daily-sports').dataset.leagueCount=String(prefs.leagues.length);document.body.dataset.weatherIcons=prefs.weatherIcons==='theme'?'theme':'colorful';$('daily-alerts').hidden=!prefs.alertsEnabled;document.body.classList.toggle('daily-serif',prefs.serif);$('daily-view').dataset.readingSize=prefs.readingSize;$('daily-edition-location').textContent=prefs.location?.name||'Your personal edition';$('daily-date').textContent=new Date().toLocaleDateString([],{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
+  function apply(){feedChoices();applySectionMenu();$('daily-view').dataset.newsColumns=String(prefs.newsColumns);$('daily-sports').style.setProperty('--sports-columns',String(Math.max(1,prefs.leagues.length)));$('daily-sports').dataset.leagueCount=String(prefs.leagues.length);document.body.dataset.weatherIcons=prefs.weatherIcons==='theme'?'theme':'colorful';$('daily-alerts').hidden=!prefs.alertsEnabled;document.body.classList.toggle('daily-serif',prefs.serif);$('daily-view').dataset.readingSize=prefs.readingSize;$('daily-edition-location').textContent=prefs.location?.name||'Your personal edition';$('daily-date').textContent=new Date().toLocaleDateString([],{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
   function clippings(){const box=$('daily-clippings');box.replaceChildren();const records=Object.values(state.bookmarks).slice().reverse().slice(0,4);if(!records.length)box.append(make('p','Save a story to keep it here, with your research notes.','muted'));for(const r of records){const p=make('p');p.append(articleLink(r.item.title,r.item.url));box.append(p);}}
   function renderNews(){
     const box=$('daily-news-body'),scroll=$('daily-news-scroll'),top=scroll.scrollTop,records=feedView==='edition'?items:feedItems;
@@ -111,7 +111,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
       const card=make('article',undefined,i===0?'daily-story daily-lead':'daily-story');
       const meta=make('p',`${item.source} · ${item.timestamp?new Date(item.timestamp*1000).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Date unavailable'}`,'daily-byline');
       const h=make(i===0?'h2':'h3');h.append(articleLink(item.title,item.url));const thumbnail=storyThumbnail(item);if(thumbnail)card.append(thumbnail);card.append(meta,h);
-      if(item.summary)card.append(make('p',item.summary.slice(0,i===0?700:260),'daily-excerpt'));
+      if(item.summary)card.append(make('p',item.summary.slice(0,prefs.newsColumns===1?700:260),'daily-excerpt'));
       const actions=make('div',undefined,'daily-story-actions');actions.append(button('Research this story',()=>research(item)),button('Analyze',()=>openAnalysis(item)),button('Follow story',()=>edition.follow(item)),button(state.bookmarks[item.id]?'Unsave':'Save clipping',()=>{if(state.bookmarks[item.id])delete state.bookmarks[item.id];else state.bookmarks[item.id]={item,note:'',savedAt:Date.now()};saveBookmarks();renderNews();}));card.append(actions);box.append(card);
     }
     if(!records.length)box.append(make('p',feedView==='edition'?(newsError?'Headlines could not be loaded. Refresh to try again.':newsLoading||!ready?'Gathering headlines…':'No stories in this edition. Try a wider date range or choose more feeds in Settings.'):(feedLoading?'Checking the selected feeds…':feedError||'No articles in this date range. Try a wider front-page date range in Settings → News.'),'muted'));
@@ -128,7 +128,6 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
       // A 200 response can still mean every feed failed. Keep the last good edition.
       if(!data.items.length&&data.sources.length&&data.sources.every(s=>s.status==='error'))throw Error('All selected feeds are unavailable');
       items=balancedHeadlines(data.items,selected.map(s=>s.id),prefs.headlineLimit);
-      if(items.length>1&&items.length%2===0)items.pop();
       const failures=data.sources.filter(s=>s.status!=='ok');
       shownNews=remember('news',{items,pool:data.items.slice(0,200).map(item=>({...item,summary:(item.summary||'').slice(0,1200)})),partial:!!failures.length},{feeds:feedSignature(state.sources,prefs)});
       editionNotice=(prefs.newsHours?`Past ${prefs.newsHours} hours`:'All available feed stories')+(failures.length?` · ${failures.length} feed(s) unavailable or using cached coverage`:'')+' · Balanced across selected feeds';

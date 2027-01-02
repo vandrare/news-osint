@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {editionKey,feedSignature,cachedSection} from '../static/daily-cache.mjs';
-const prefs={newsSources:null,newsHours:24,headlineLimit:7,editionSelectionVersion:2,location:{lat:33,lon:-112,name:'Phoenix'},units:'imperial',sportsLimit:2,sportsNews:true,favorites:{nhl:['30','2']}};
+const prefs={newsSources:null,newsHours:24,headlineLimit:8,editionSelectionVersion:3,location:{lat:33,lon:-112,name:'Phoenix'},units:'imperial',sportsLimit:2,sportsNews:true,favorites:{nhl:['30','2']}};
 const item={id:'a',title:'A story',url:'https://example.org/a',source:'A',sourceId:'a'};
 const snapshot=(section,data)=>({version:1,[section]:{key:editionKey(prefs,section),savedAt:Date.now()-86400000,data}});
 test('saved editions survive overnight and preserve the selected stories, including empty editions',()=>{
@@ -10,8 +10,8 @@ test('saved editions survive overnight and preserve the selected stories, includ
 });
 test('news preferences invalidate old editions while appearance changes retain them',()=>{
  const cache=snapshot('news',{items:[item]});
- for(const change of [{newsSources:['a']},{newsHours:72},{headlineLimit:13},{editionSelectionVersion:3}])assert.equal(cachedSection(cache,'news',{...prefs,...change}),null);
- assert.ok(cachedSection(cache,'news',{...prefs,serif:false,readingSize:'compact'}));
+ for(const change of [{newsSources:['a']},{newsHours:72},{headlineLimit:14},{editionSelectionVersion:4}])assert.equal(cachedSection(cache,'news',{...prefs,...change}),null);
+ assert.ok(cachedSection(cache,'news',{...prefs,serif:false,readingSize:'compact',newsColumns:1}));
  assert.equal(editionKey({...prefs,newsSources:['b','a']},'news'),editionKey({...prefs,newsSources:['a','b']},'news'));
 });
 test('feed signature detects disabled, replaced and added feeds, ignoring source order',()=>{
@@ -29,8 +29,12 @@ test('forecast and scores match location, units, favorite teams and display pref
  assert.equal(editionKey(prefs,'sports'),editionKey({...prefs,favorites:{nhl:['2','30']}},'sports'));
 });
 test('missing, future, malformed and incompatible records are ignored',()=>{
- for(const cache of [null,{},[],{version:2},snapshot('news',null),snapshot('news',{items:[{}]}),snapshot('news',{items:[{...item,summary:{}}]}),snapshot('news',{items:Array(14).fill(item)})])assert.equal(cachedSection(cache,'news',prefs),null);
+ for(const cache of [null,{},[],{version:2},snapshot('news',null),snapshot('news',{items:[{}]}),snapshot('news',{items:[{...item,summary:{}}]}),snapshot('news',{items:Array(15).fill(item)})])assert.equal(cachedSection(cache,'news',prefs),null);
  const cache=snapshot('news',{items:[item]});cache.news.savedAt=Date.now()+120000;assert.equal(cachedSection(cache,'news',prefs),null);
  assert.equal(cachedSection(snapshot('weather',{}),'weather',prefs),null);
  assert.equal(cachedSection(snapshot('sports',[]),'sports',prefs),null);
+});
+test('fourteen-article editions restore with either newspaper column preference',()=>{
+ const settings={...prefs,headlineLimit:14},cache={version:1,news:{key:editionKey(settings,'news'),savedAt:Date.now(),data:{items:Array(14).fill(item)}}};
+ for(const newsColumns of [1,2])assert.equal(cachedSection(cache,'news',{...settings,newsColumns}).data.items.length,14);
 });

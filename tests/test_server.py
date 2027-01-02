@@ -215,6 +215,16 @@ class NewsTests(unittest.TestCase):
                 server.save_sources(original+[mutation])
             self.assertEqual(server.sources(),original)
 
+    def test_source_display_order_survives_save_and_reload_including_disabled_sources(self):
+        original=server.sources()
+        original[2]['enabled']=False
+        ordered=[original[-1],original[2],*original[:2],*original[3:-1]]
+        result=server.save_sources(ordered)
+        self.assertEqual(result['sources'],ordered)
+        self.assertEqual(server.sources(),ordered)
+        stored=json.loads((server.STATE/'sources.json').read_text())
+        self.assertEqual([source['id'] for source in stored],[source['id'] for source in ordered])
+
     def test_atom_feed_uses_custom_name_and_iso_dates(self):
         data=b'''<feed xmlns="http://www.w3.org/2005/Atom"><title>Example</title><entry>
         <title>Custom topic</title><link rel="alternate" href="/story"/>

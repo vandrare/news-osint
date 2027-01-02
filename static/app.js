@@ -317,11 +317,21 @@ function renderSettingsSources() {
   daily.sourceChoices();
   const list=$('settings-sources');list.replaceChildren();
   if(!state.sourceDraft.length)list.append(make('p','No sources in the list. Add a feed below.','muted'));
-  for(const source of state.sourceDraft) {
+  for(const [index,source] of state.sourceDraft.entries()) {
     const card=make('div',undefined,'source-editor');card.dataset.sourceId=source.id;
     const nameLabel=make('label','Name');const name=make('input');name.value=source.name;name.maxLength=120;name.required=true;name.setAttribute('aria-label','Source name');name.addEventListener('input',()=>source.name=name.value);nameLabel.append(name);
     const urlLabel=make('label','Feed URL');const url=make('input');url.type='url';url.value=source.url;url.maxLength=4000;url.required=true;url.setAttribute('aria-label','Feed URL');url.addEventListener('input',()=>source.url=url.value);urlLabel.append(url);
     const controls=make('div',undefined,'source-editor-actions');const enabledLabel=make('label');const enabled=make('input');enabled.type='checkbox';enabled.checked=source.enabled;enabled.addEventListener('change',()=>source.enabled=enabled.checked);enabledLabel.append(enabled,document.createTextNode('Enabled'));
+    const ordering=make('div',undefined,'source-order-controls');ordering.setAttribute('role','group');ordering.setAttribute('aria-label','Reorder '+source.name);
+    for(const [arrow,offset] of [['↑',-1],['↓',1]]){
+      const move=button(arrow,()=>{
+        const next=index+offset;[state.sourceDraft[index],state.sourceDraft[next]]=[state.sourceDraft[next],state.sourceDraft[index]];renderSettingsSources();
+        const row=list.querySelector('[data-source-id="'+source.id+'"]');
+        const focus=row.querySelector('[data-source-offset="'+offset+'"]:not(:disabled)')||row.querySelector('[data-source-offset]:not(:disabled)');focus?.focus();
+      });
+      move.dataset.sourceOffset=offset;move.disabled=index+offset<0||index+offset>=state.sourceDraft.length;
+      move.setAttribute('aria-label','Move '+source.name+(offset<0?' up':' down'));move.title=move.getAttribute('aria-label');ordering.append(move);
+    }
     const status=make('span',undefined,'feed-test-status');status.setAttribute('role','status');
     const check=button('Test feed',async()=>{
       if(!url.reportValidity())return;check.disabled=true;status.textContent='Checking…';
@@ -330,7 +340,7 @@ function renderSettingsSources() {
       finally{check.disabled=false;}
     });
     const remove=button('Remove',()=>{state.sourceDraft=state.sourceDraft.filter(s=>s.id!==source.id);renderSettingsSources();});remove.setAttribute('aria-label','Remove '+source.name);
-    controls.append(enabledLabel,check,remove);card.append(nameLabel,urlLabel,controls,status);
+    controls.append(enabledLabel,ordering,check,remove);card.append(nameLabel,urlLabel,controls,status);
     if(source.id==='google')card.append(make('small','The default Google News URL also supports topic searches. A different URL is treated as a regular feed.','muted'));
     list.append(card);
   }
