@@ -76,4 +76,19 @@ class ResearchSubjectTests(unittest.TestCase):
             self.assertEqual(server.research_subject('Israel')['locationStatus'],'unavailable')
             self.assertEqual(server.research_subject('Israel')['locationStatus'],'confirmed')
 
+    def test_reference_profiles_expose_only_verified_place_coordinates(self):
+        for title,qid,kind,expected in [('Iran','Q794','Q6256','country'),('Tehran','Q3616','Q515','city'),('Donald Trump','Q22686','Q5',None)]:
+            page={'pageid':1,'title':title,'coordinates':[{'lat':35.7,'lon':51.4}],'pageprops':{'wikibase_item':qid},'fullurl':'https://en.wikipedia.org/wiki/'+title,'extract':'Reference text'}
+            with patch.object(server,'cached',side_effect=lambda key,ttl,fn,**kw:(fn(),False)),patch.object(server,'wiki',return_value={'query':{'pages':[page]}}),patch.object(server,'article_details',return_value={}),patch.object(server,'entities',return_value={qid:entity(P31=[kind])}):
+                data=server.profile('1')
+            self.assertEqual(data['title'],title)
+            self.assertEqual((data['place'] or {}).get('placeType'),expected)
+            self.assertFalse(data['placeVerificationUnavailable'])
+
+    def test_reference_still_loads_when_place_verification_fails(self):
+        page={'pageid':1,'title':'Iran','coordinates':[{'lat':32,'lon':53}],'pageprops':{'wikibase_item':'Q794'},'extract':'Reference text'}
+        with patch.object(server,'cached',side_effect=lambda key,ttl,fn,**kw:(fn(),False)),patch.object(server,'wiki',return_value={'query':{'pages':[page]}}),patch.object(server,'article_details',return_value={}),patch.object(server,'entities',side_effect=OSError('offline')):
+            data=server.profile('1')
+        self.assertEqual(data['extract'],'Reference text');self.assertIsNone(data['place']);self.assertTrue(data['placeVerificationUnavailable'])
+
 if __name__=='__main__':unittest.main()

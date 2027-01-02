@@ -546,7 +546,7 @@ async function searchWikipedia(options={}) {
   const query = $('wiki-query').value.trim();
   if (!query) { $('wiki-query').focus(); return; }
   const request = state.wikiRequest = (state.wikiRequest || 0) + 1;
-  if(!options.linked&&state.linkedSubject?.token===state.subjectRequest){state.subjectRequest++;state.linkedSubject.status.textContent='Wikipedia search: '+query+' · News and map unchanged.';}
+  if(!options.linked&&state.linkedSubject&&state.linkedSubject.token===state.subjectRequest){state.subjectRequest++;state.linkedSubject.status.textContent='Wikipedia search: '+query+' · News and map unchanged.';}
   writeStore('news-osint.wiki-query', query);
   const results = $('wiki-results'); results.replaceChildren(make('p','Searching Wikipedia…','muted')); results.setAttribute('aria-busy','true');
   try {
@@ -559,7 +559,7 @@ async function searchWikipedia(options={}) {
       const item = button(entry.title, () => {
         state.pendingStory = null;
         document.body.classList.remove('hide-right','map-expanded'); $('expand-map').textContent = '⤢ Expand';
-        showReference(entry.pageid,entry.title,'WIKIPEDIA REFERENCE',true);
+        showReference(entry.pageid,entry.title,'WIKIPEDIA REFERENCE',true,true);
         if (innerWidth<=760) document.body.classList.add('hide-left');
       });
       item.className = 'wiki-result';
@@ -605,7 +605,7 @@ function syncMarkers() {
   for (const item of state.items) if (locations[item.id] && !state.markers.some(old => old.id === item.id)) addMarker(locations[item.id], item);
 }
 
-async function choosePlace(place, item = null) {
+function setMapPlace(place, item = null) {
   ++state.placeRequest;
   state.place = place; state.pendingStory = null; $('place-query').value = place.title; $('place-results').replaceChildren();
   $('coordinates').textContent = `${Number(place.lat).toFixed(3)}°, ${Number(place.lon).toFixed(3)}°`;
@@ -618,12 +618,16 @@ async function choosePlace(place, item = null) {
   if (item) { const locations = readStore('news-osint.locations', {}); locations[item.id] = place; writeStore('news-osint.locations', locations);if(state.bookmarks[item.id]){state.bookmarks[item.id].location={...place};saveBookmarks();}renderStories(); }
   saveWorkspace();
   $('right').scrollTo({top:0,behavior:'smooth'});
+}
+
+async function choosePlace(place, item = null) {
+  setMapPlace(place,item);
   if (!place.pageid) { ++state.profileRequest; const info=$('location-info'); info.replaceChildren(make('h2',place.title),make('p', 'Coordinate selected. Search for a nearby city to load its Wikipedia profile.', 'muted')); return; }
   await showReference(place.pageid,place.title,'PLACE CONTEXT');
 }
 
-async function showReference(pageid, title, context, topic=false) {
-  const request = ++state.profileRequest;
+async function showReference(pageid, title, context, topic=false, mapIfPlace=false) {
+  const request = ++state.profileRequest, placeRequest=state.placeRequest;
   const info = $('location-info'); info.replaceChildren(make('span',context,'eyebrow'),make('h2',title));
   info.append(make('p', 'Loading Wikipedia and Wikidata…', 'muted'));
   try {
@@ -631,8 +635,12 @@ async function showReference(pageid, title, context, topic=false) {
     try{data=await get('/api/profile?id='+encodeURIComponent(pageid));const cache=readStore('news-osint.reference-cache',{});cache[pageid]=data;const keys=Object.keys(cache);if(keys.length>12)delete cache[keys.find(key=>key!==String(pageid))];writeStore('news-osint.reference-cache',cache);}
     catch(error){data=readStore('news-osint.reference-cache',{})[pageid];if(!data)throw error;data={...data,cacheStale:true};}
     if (request !== state.profileRequest) return;
-    state.reference={pageid:data.pageid,title:data.title,context,topic};saveWorkspace();
+    state.reference={pageid:data.pageid,title:data.title,context,topic};
+    const centeredPlace=mapIfPlace&&data.place&&placeRequest===state.placeRequest;
+    if(centeredPlace)setMapPlace(data.place);
+    saveWorkspace();
     info.replaceChildren(make('span', context, 'eyebrow'), make('h2', data.title));
+    if(mapIfPlace&&data.placeVerificationUnavailable)info.append(make('p','Place verification unavailable. The map is unchanged; Show on map can select this article’s coordinates.','muted'));
     if(data.cacheStale)info.append(make('p','Cached background · the source could not be refreshed.','cache-notice'));
     const crumbs = make('div', undefined, 'breadcrumbs');
     for (const parent of data.hierarchy) { const control = button(parent.label + ' ↗', () => { state.pendingStory = null; findPlaces(parent.title); }); control.title = 'Find ' + parent.role.toLowerCase(); crumbs.append(control); }
@@ -674,7 +682,7 @@ async function showReference(pageid, title, context, topic=false) {
     const sources = make('div', undefined, 'profile-links'); sources.append(link('Wikipedia ↗', data.url));
     if (data.wikidata) sources.append(link('Wikidata ↗', 'https://www.wikidata.org/wiki/' + data.wikidata));
     info.append(sources, make('p', 'Wikipedia text: CC BY-SA 4.0 · Wikidata: CC0. Background information may lag current events.', 'attribution'));
-    if(topic&&!state.restoringWorkspace) info.scrollIntoView({block:'start',behavior:'smooth'});
+    if(topic&&!state.restoringWorkspace&&!centeredPlace) info.scrollIntoView({block:'start',behavior:'smooth'});
   } catch (error) { if (request === state.profileRequest) info.replaceChildren(make('h2', title), make('p', error.message, 'muted')); }
 }
 

@@ -613,7 +613,15 @@ def profile(pageid):
             result['notice'] = 'Wikidata facts are temporarily unavailable.'
         return result
     value, stale = cached('profile:v5:' + str(pageid), 86400, lookup, stale=True)
-    return {**value, 'cacheStale': stale}
+    place, unavailable = None, False
+    if subject_lookup.coordinate(value):
+        try:
+            places, _ = cached('reference-place:v1:' + str(pageid), 86400,
+                               lambda: subject_lookup.classify([value], entities))
+            place = places[0] if places else None
+        except Exception:
+            unavailable = True
+    return {**value, 'cacheStale': stale, 'place': place, 'placeVerificationUnavailable': unavailable}
 
 
 def theme():
