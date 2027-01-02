@@ -102,3 +102,11 @@ body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7
 .source-order-controls{display:flex;gap:4px;flex-shrink:0}.source-order-controls button{padding:5px 9px;font-size:14px}.source-editor-actions{flex-wrap:wrap}
 
 .settings-panel .weather-updates-title{margin-top:26px}
+
+/* Center the location on the masthead, independently of the side labels. */
+.edition-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)}
+.edition-line>span{min-width:0;overflow-wrap:anywhere}
+.edition-line>span:first-child{justify-self:start}
+#daily-edition-location{grid-column:2;text-align:center}
+.edition-line>span:last-child{justify-self:end;text-align:right}
+@media(max-width:760px){.edition-line{grid-template-columns:minmax(0,1fr);gap:6px}#daily-edition-location{grid-column:1}}
