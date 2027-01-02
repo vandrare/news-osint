@@ -542,15 +542,17 @@ function switchSearchTab(tab) {
   writeStore('news-osint.search-tab', wikipedia ? 'wikipedia' : 'news');
 }
 
-async function searchWikipedia() {
+async function searchWikipedia(options={}) {
   const query = $('wiki-query').value.trim();
   if (!query) { $('wiki-query').focus(); return; }
   const request = state.wikiRequest = (state.wikiRequest || 0) + 1;
+  if(!options.linked&&state.linkedSubject?.token===state.subjectRequest){state.subjectRequest++;state.linkedSubject.status.textContent='Wikipedia search: '+query+' · News and map unchanged.';}
   writeStore('news-osint.wiki-query', query);
   const results = $('wiki-results'); results.replaceChildren(make('p','Searching Wikipedia…','muted')); results.setAttribute('aria-busy','true');
   try {
-    const entries = await get('/api/wiki-search?' + new URLSearchParams({q:query}));
-    if (request !== state.wikiRequest) return;
+    const data = await get((options.linked?'/api/research-subject?':'/api/wiki-search?') + new URLSearchParams({q:query}));
+    if (request !== state.wikiRequest||query!==$('wiki-query').value.trim()) return;
+    const entries=options.linked?data.entries:data;
     results.replaceChildren();
     if (!entries.length) results.append(make('p','No matching articles. Try another name or a broader subject.','muted'));
     for (const entry of entries) {
@@ -564,7 +566,8 @@ async function searchWikipedia() {
       if (entry.description) item.append(make('small',entry.description));
       results.append(item);
     }
-  } catch (error) { if (request===state.wikiRequest) results.replaceChildren(make('p',error.message,'muted')); }
+    if(options.onResolved)options.onResolved(data);
+  } catch (error) { if (request===state.wikiRequest){results.replaceChildren(make('p',error.message,'muted'));options.onError?.(error);} }
   finally { if(request===state.wikiRequest) results.setAttribute('aria-busy','false'); }
 }
 
@@ -606,7 +609,9 @@ async function choosePlace(place, item = null) {
   ++state.placeRequest;
   state.place = place; state.pendingStory = null; $('place-query').value = place.title; $('place-results').replaceChildren();
   $('coordinates').textContent = `${Number(place.lat).toFixed(3)}°, ${Number(place.lon).toFixed(3)}°`;
-  if (state.map) { state.map.resize(); state.map.flyTo({center:[place.lon,place.lat], zoom:place.title.includes(',') && !place.pageid ? 10 : 8, essential:false}); }
+  const zoom=Number.isFinite(place.zoom)?place.zoom:place.title.includes(',')&&!place.pageid?10:8;
+  state.mapTarget={center:[place.lon,place.lat],zoom};
+  if (state.map) { state.map.resize(); state.map.flyTo({...state.mapTarget,essential:false});state.mapTarget=null; }
   state.activeMarkerId=item?.id??null;
   if(item&&state.placeMarker){state.placeMarker.remove();state.placeMarker=null;}
   addMarker(place, item);
@@ -731,10 +736,11 @@ async function loadTheme() {
 async function initMap() {
   try {
     state.baseMapStyle=await loadBaseMapStyle();
-    const remembered=workspace.map,home=researchMapHome();
+    const remembered=workspace.map,home=researchMapHome(),target=state.mapTarget;
     const valid=remembered&&Array.isArray(remembered.center)&&remembered.center.length===2&&remembered.center.every(Number.isFinite)&&Math.abs(remembered.center[0])<=180&&Math.abs(remembered.center[1])<=85&&Number.isFinite(remembered.zoom);
-    state.map = new maplibregl.Map({container:'map', style:buildMapStyle(state.baseMapStyle,state.theme,state.mapMode),center:home?[home.lon,home.lat]:valid?remembered.center:[15,25],zoom:home?8:valid?Math.max(0,Math.min(22,remembered.zoom)):1.4,
+    state.map = new maplibregl.Map({container:'map', style:buildMapStyle(state.baseMapStyle,state.theme,state.mapMode),center:target?target.center:home?[home.lon,home.lat]:valid?remembered.center:[15,25],zoom:target?target.zoom:home?8:valid?Math.max(0,Math.min(22,remembered.zoom)):1.4,
       bearing:valid&&Number.isFinite(remembered.bearing)?remembered.bearing:0,pitch:valid&&Number.isFinite(remembered.pitch)?Math.max(0,Math.min(85,remembered.pitch)):0,attributionControl:true});
+    state.mapTarget=null;
     state.map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
     state.map.on('load', () => { $('map-status').hidden = true; syncMarkers();if(state.place)addMarker(state.place); });
     state.map.on('style.load',()=>{state.needsMapPaint=false;paintMap();});
@@ -827,17 +833,40 @@ function searchTopic(query){
   $('story-research-context').hidden=true;$('story-research-context').replaceChildren();
   if(innerWidth<=760)document.body.classList.add('hide-left','hide-right');loadNews();
 }
+function linkedResearchSubject(term,status){
+  const token=state.subjectRequest=(state.subjectRequest||0)+1,placeRequest=++state.placeRequest;
+  state.pendingStory=null;state.linkedSubject={token,status};
+  $('wiki-query').value=term;$('place-results').replaceChildren();
+  status.textContent='Searching news and Wikipedia for “'+term+'”…';
+  searchWikipedia({linked:true,onResolved(data){
+    if(token!==state.subjectRequest)return;
+    const prefix='News and Wikipedia: '+term+' · ';
+    if(placeRequest!==state.placeRequest){status.textContent=prefix+'map search left as edited.';return;}
+    if(data.place){$('place-query').value=term;status.textContent=prefix+'map: '+data.place.title+'.';choosePlace(data.place);}
+    else if(data.places?.length){
+      $('place-query').value=term;const results=$('place-results');results.replaceChildren(make('p','Choose the location for “'+term+'”:'));
+      for(const place of data.places){const control=button(place.title,()=>choosePlace(place));control.className='place-choice';if(place.description)control.append(make('small',place.description));results.append(control);}
+      status.textContent=prefix+'choose a location under Map.';
+    }else status.textContent=prefix+(data.locationStatus==='unavailable'?'place verification unavailable; map unchanged.':'map unchanged.');
+  },onError(){if(token===state.subjectRequest)status.textContent='News search started for “'+term+'”. Wikipedia unavailable; map unchanged.';}});
+}
+$('place-query').addEventListener('input',()=>{++state.placeRequest;});
+$('wiki-query').addEventListener('input',()=>{
+  state.wikiRequest=(state.wikiRequest||0)+1;$('wiki-results').setAttribute('aria-busy','false');
+  if(state.linkedSubject&&state.linkedSubject.token===state.subjectRequest){state.subjectRequest++;state.linkedSubject.status.textContent='Wikipedia edited separately; map unchanged.';}
+});
 function researchStory(item){
   const terms=storyResearchTerms(item);
   const context=$('story-research-context');context.replaceChildren();context.hidden=false;
   context.append(make('span','FROM THE DAILY','eyebrow'),articleLink(item.title,item.url));
-  const note=make('p','Suggested terms from the headline and RSS excerpt. Using your current source and date filters. Edit Search coverage to refine.','muted');context.append(note);
+  const note=make('p','Select a subject to search news and Wikipedia together. Confirmed places also update the map; ambiguous names offer location choices. Your news source and date filters are kept.','muted');context.append(note);
   const chips=make('div',undefined,'research-term-chips');context.append(chips);
+  const status=make('p',undefined,'research-subject-status');status.setAttribute('role','status');context.append(status);
   function search(term){
     $('query').value=researchQuery(term);state.selected=item.id;state.view='news';switchSearchTab('news');
     document.body.classList.remove('map-expanded');document.body.classList.toggle('hide-left',innerWidth<=760);document.body.classList.toggle('hide-right',innerWidth<=760);$('expand-map').textContent='⤢ Expand';
     for(const chip of chips.children)chip.setAttribute('aria-pressed',String(chip.dataset.term===term));
-    loadNews();
+    loadNews();linkedResearchSubject(term,status);
   }
   for(const term of terms){const chip=button(term,()=>search(term));chip.dataset.term=term;chip.setAttribute('aria-pressed','false');chips.append(chip);}
   context.append(button('Dismiss story context',()=>{context.hidden=true;context.replaceChildren();}));

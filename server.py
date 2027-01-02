@@ -2,6 +2,7 @@
 """News-OSINT: loopback-only, standard-library backend. No subscriptions."""
 import argparse
 import local_ai
+import research_subject as subject_lookup
 import antigravity_ai
 from daily_services import DailyServices
 from daily_agenda import Agenda
@@ -378,9 +379,30 @@ def wikipedia_search(query):
                     prop='description|pageprops|coordinates', colimit='max', coprimary='primary')
         return [dict(title=page['title'], pageid=page['pageid'], description=page.get('description', ''),
                      wikidata=page.get('pageprops', {}).get('wikibase_item'),
-                     coordinates=page.get('coordinates', [None])[0])
+                     coordinates=page.get('coordinates', [None])[0], disambiguation='disambiguation' in page.get('pageprops', {}))
                 for page in sorted(data.get('query', {}).get('pages', []), key=lambda p:p.get('index', 0))]
-    return cached('wiki-search:' + query.casefold(), 86400, lookup)[0]
+    return cached('wiki-search:v2:' + query.casefold(), 86400, lookup)[0]
+
+
+def research_subject(query):
+    query = query.strip()[:180]
+    if not query:
+        raise ValueError('Choose a research subject.')
+    entries = wikipedia_search(query)
+    def lookup():
+        exact = [e for e in entries if subject_lookup.normalized(e['title']) == subject_lookup.normalized(query)]
+        if len(exact) == 1:
+            direct = exact[0]
+        else:
+            raw = wiki(action='query', titles=query, redirects=1, prop='description|pageprops|coordinates', colimit='max', coprimary='primary')
+            page = next((p for p in raw.get('query', {}).get('pages', []) if not p.get('missing') and p.get('pageid', -1) > 0), None)
+            direct = dict(title=page['title'], pageid=page['pageid'], description=page.get('description', ''), wikidata=page.get('pageprops', {}).get('wikibase_item'), coordinates=page.get('coordinates', [None])[0], disambiguation='disambiguation' in page.get('pageprops', {})) if page else None
+        return subject_lookup.resolve(query, entries, direct, entities)
+    try:
+        return cached('research-subject:v1:' + query.casefold(), 86400, lookup)[0]
+    except Exception:
+        # Keep Wikipedia useful, and do not persist a transient verification failure.
+        return dict(entries=entries, places=[], place=None, locationStatus='unavailable')
 
 
 def entities(ids):
@@ -733,6 +755,7 @@ class Handler(BaseHTTPRequestHandler):
                       '/api/sources': lambda: {'sources': sources()},
                       '/api/places': lambda: places(params.get('q', '')),
                       '/api/wiki-search': lambda: wikipedia_search(params.get('q', '')),
+                      '/api/research-subject': lambda: research_subject(params.get('q', '')),
                       '/api/wiki-section': lambda: wikipedia_section(params.get('id', ''), params.get('section', '')),
                       '/api/profile': lambda: profile(params.get('id', ''))}
             if parsed.path in routes:
