@@ -59,15 +59,17 @@ textarea{font:inherit;width:100%;background:var(--bg);color:var(--fg);border:1px
 /* Shared analysis control keeps the same footprint in both workspaces and states. */
 .header-actions{--header-button-height:32px}.header-actions button{height:var(--header-button-height)}
 #analysis-indicator{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:148px;line-height:14px;white-space:nowrap}
-#analysis-indicator img{width:16px;height:16px;flex-shrink:0;object-fit:contain}
+#analysis-indicator .analysis-globe{width:16px;height:16px;flex-shrink:0;color:var(--accent)}
 #analysis-indicator:disabled{cursor:default;opacity:.6}
-#analysis-indicator[data-state=running] img{animation:analysis-icon-spin 3s linear infinite}
+#analysis-indicator[data-state=running] .analysis-meridian{animation:analysis-globe-turn 3s linear infinite}
+#analysis-indicator[data-state=running] .analysis-meridian-two{animation-delay:-1s}
+#analysis-indicator[data-state=running] .analysis-meridian-three{animation-delay:-2s}
 #analysis-indicator[data-state=ready],#analysis-indicator[data-state=error]{border-color:var(--accent);color:var(--accent)}
 .analysis-ready-dot{width:6px;height:6px;flex-shrink:0;border-radius:50%;background:var(--accent);visibility:hidden}
 #analysis-indicator[data-state=ready] .analysis-ready-dot,#analysis-indicator[data-state=error] .analysis-ready-dot{visibility:visible}
-@keyframes analysis-icon-spin{to{transform:rotate(360deg)}}
+@keyframes analysis-globe-turn{0%,100%{d:path('M12 3C0 3 0 21 12 21');opacity:.55}25%{d:path('M12 3C12 3 12 21 12 21');opacity:1}50%{d:path('M12 3C24 3 24 21 12 21');opacity:.55}75%{d:path('M12 3C12 3 12 21 12 21');opacity:.25}}
 @media(max-width:760px){.header-actions{--header-button-height:30px}#analysis-indicator{width:138px}.filters,.location-panel{top:var(--app-header-height,70px)}}
-@media(prefers-reduced-motion:reduce){#analysis-indicator[data-state=running] img{animation:none}}
+@media(prefers-reduced-motion:reduce){#analysis-indicator[data-state=running] .analysis-meridian{animation:none}}
 
 #search-news[aria-busy=true]{border-color:var(--accent)}#result-count{overflow-wrap:anywhere}
 
