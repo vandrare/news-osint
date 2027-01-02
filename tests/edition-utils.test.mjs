@@ -42,7 +42,7 @@ test('historical highlights use the event year with the calendar month and day',
 test('section menu retains custom labels and order and restores missing known sections',()=>{
  const menu=sectionMenuSettings([{id:'sports',label:'  Scores  '},{id:'unknown',label:'Bad'},{id:'sports',label:'Duplicate'},{id:'weather',label:'  '},null]);
  assert.deepEqual(menu.slice(0,2),[{id:'sports',label:'Scores'},{id:'weather',label:'Weather'}]);
- assert.equal(menu.length,5);assert.equal(menu[2].id,'headlines');
+ assert.equal(menu.length,6);assert.equal(menu[2].id,'headlines');
  assert.deepEqual(sectionMenuSettings({bad:true}),sectionMenuSettings());
  assert.equal(sectionMenuSettings([{id:'headlines',label:'x'.repeat(60)}])[0].label.length,48);
 });

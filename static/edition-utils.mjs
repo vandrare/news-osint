@@ -1,6 +1,6 @@
 import {groupCoverage} from './research-utils.mjs';
 export const PANELS=[['local','Local Briefing'],['world','Around the World'],['perspectives','Different Perspectives'],['developing','Developing Stories'],['history','On This Day'],['agenda','Today’s Agenda']];
-export const SECTION_MENU=[['headlines','Headlines','daily-headlines'],['weather','Weather','daily-weather-section'],['extras','More in your edition','daily-edition-extras'],['sports','Sports','daily-sports-section'],['clippings','Saved clippings','daily-clippings-section']];
+export const SECTION_MENU=[['headlines','Headlines','daily-headlines'],['feeds','News feeds',null],['weather','Weather','daily-weather-section'],['extras','More in your edition','daily-edition-extras'],['sports','Sports','daily-sports-section'],['clippings','Saved clippings','daily-clippings-section']];
 export function sectionMenuSettings(value){
   const saved=Array.isArray(value)?value:[],known=new Map(SECTION_MENU.map(([id,label])=>[id,label])),seen=new Set(),rows=[];
   for(const row of [...saved,...SECTION_MENU.map(([id,label])=>({id,label}))]){

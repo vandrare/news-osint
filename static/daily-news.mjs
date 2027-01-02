@@ -1,3 +1,15 @@
+export function feedViewSources(sources,view){
+  const enabled=(sources||[]).filter(source=>source.enabled);
+  return view==='all'?enabled:enabled.filter(source=>'feed:'+source.id===view);
+}
+export function feedViewKey(sources,view,hours){
+  return JSON.stringify([view,hours,feedViewSources(sources,view).map(source=>[source.id,source.url]).sort(([a],[b])=>a.localeCompare(b))]);
+}
+export function cachedFeedView(cache,key){
+  const record=cache?.version===1&&Array.isArray(cache.records)?cache.records.find(row=>row?.key===key):null;
+  if(!record||!Number.isFinite(record.savedAt)||record.savedAt<=0||record.savedAt>Date.now()+60000||!Array.isArray(record.items)||record.items.length>250)return null;
+  return record.items.every(item=>item&&typeof item.id==='string'&&typeof item.title==='string'&&typeof item.url==='string'&&typeof item.source==='string'&&(!item.summary||typeof item.summary==='string'))?record:null;
+}
 // Share slots by feed, then distribute spare capacity across available feeds.
 export function balancedHeadlines(items, sourceIds, limit, random=Math.random) {
   const ids=[...new Set(sourceIds)],queues=new Map(ids.map(id=>[id,[]]));
