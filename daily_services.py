@@ -268,6 +268,9 @@ class DailyServices:
 
     def sports(self, params):
         league = params.get('league', 'nhl')
+        if league == 'pga':
+            from golf_services import GolfServices
+            return GolfServices(self.read_json, self.cache, safe_url).sports()
         sport, label = self.league(league)
         try:
             limit = int(params.get('limit', 2))

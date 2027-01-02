@@ -5,6 +5,8 @@ import {DAILY_CACHE_KEY,editionKey,feedSignature,cachedSection} from './daily-ca
 // The front page has its own feed selection; Research Desk filters stay independent.
 export function createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,research,searchTopic,saveBookmarks}) {
   let prefs={startView:'daily',refreshMinutes:15,units:'imperial',location:null,newsSources:null,headlineLimit:7,editionSelectionVersion:2,newsHours:24,weatherEnabled:true,weatherIcons:'colorful',hourlyEnabled:true,forecastEnabled:true,radarEnabled:true,weatherMapPin:true,alertsEnabled:true,mapFollowWeather:true,mapLocation:null,researchMapHome:'remember',leagues:['nhl','nfl','mlb'],favorites:{},sportsNews:true,sportsNewsLimit:2,sportsLimit:2,readerWidth:1280,readerHeight:1024,readingSize:'comfortable',serif:true,...readStore('news-osint.daily-settings',{})};
+  const sportsLeagues=['nhl','nfl','mlb','pga'];
+  if(prefs.pgaSectionVersion!==1){prefs.leagues=[...new Set([...prefs.leagues,'pga'])];prefs.pgaSectionVersion=1;}
   // One lead story plus complete pairs below it; retain subsequent saved choices.
   if(readStore('news-osint.daily-settings',{}).editionSelectionVersion!==2||![7,9,11,13].includes(prefs.headlineLimit)){prefs.headlineLimit=7;prefs.editionSelectionVersion=2;}
   if(!Number.isInteger(prefs.sportsNewsLimit)||prefs.sportsNewsLimit<1||prefs.sportsNewsLimit>5)prefs.sportsNewsLimit=2;
@@ -32,7 +34,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     for(const [i,d] of shapes.entries()){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);path.setAttribute('class','weather-icon-'+roles[i]);svg.append(path);}return svg;
   }
   const edition=createEdition({$,make,button,link,articleLink,get,readStore,writeStore,state,dailyPrefs:()=>prefs,openSettings,settingsTab:tab,research,searchTopic});
-  function apply(){document.body.dataset.weatherIcons=prefs.weatherIcons==='theme'?'theme':'colorful';$('daily-alerts').hidden=!prefs.alertsEnabled;document.body.classList.toggle('daily-serif',prefs.serif);$('daily-view').dataset.readingSize=prefs.readingSize;$('daily-edition-location').textContent=prefs.location?.name||'Your personal edition';$('daily-date').textContent=new Date().toLocaleDateString([],{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
+  function apply(){$('daily-sports').style.setProperty('--sports-columns',String(Math.max(1,prefs.leagues.length)));$('daily-sports').dataset.leagueCount=String(prefs.leagues.length);document.body.dataset.weatherIcons=prefs.weatherIcons==='theme'?'theme':'colorful';$('daily-alerts').hidden=!prefs.alertsEnabled;document.body.classList.toggle('daily-serif',prefs.serif);$('daily-view').dataset.readingSize=prefs.readingSize;$('daily-edition-location').textContent=prefs.location?.name||'Your personal edition';$('daily-date').textContent=new Date().toLocaleDateString([],{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
   function clippings(){const box=$('daily-clippings');box.replaceChildren();const records=Object.values(state.bookmarks).slice().reverse().slice(0,4);if(!records.length)box.append(make('p','Save a story to keep it here, with your research notes.','muted'));for(const r of records){const p=make('p');p.append(articleLink(r.item.title,r.item.url));box.append(p);}}
   function renderNews(){const box=$('daily-news-body');box.replaceChildren();for(const [i,item] of items.entries()){const card=make('article',undefined,i===0?'daily-story daily-lead':'daily-story');const meta=make('p',`${item.source} · ${item.timestamp?new Date(item.timestamp*1000).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Date unavailable'}`,'daily-byline');const h=make(i===0?'h2':'h3');h.append(articleLink(item.title,item.url));const thumbnail=storyThumbnail(item);if(thumbnail)card.append(thumbnail);card.append(meta,h);if(item.summary)card.append(make('p',item.summary.slice(0,i===0?700:260),'daily-excerpt'));const actions=make('div',undefined,'daily-story-actions');actions.append(button('Research this story',()=>research(item)),button('Analyze',()=>openAnalysis(item)),button('Follow story',()=>edition.follow(item)),button(state.bookmarks[item.id]?'Unsave':'Save clipping',()=>{if(state.bookmarks[item.id])delete state.bookmarks[item.id];else state.bookmarks[item.id]={item,note:'',savedAt:Date.now()};saveBookmarks();renderNews();}));card.append(actions);box.append(card);}if(!items.length)box.append(make('p','No stories in this edition. Try a wider date range or choose more feeds in Settings.','muted'));clippings();}
   async function news(){
@@ -141,8 +143,37 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     if(box?.stale)row.append(make('p','Cached box score · checked '+time(box.fetchedAt),'daily-credit'));
     row.append(link('Box score ↗',game.url));return row;
   }
+  function tournamentDates(event){
+    if(!event.startDay)return 'Date to be announced';
+    const format=new Intl.DateTimeFormat([],{month:'short',day:'numeric',year:'numeric'}),start=new Date(event.startDay+'T12:00:00');
+    if(event.endDay&&event.endDay>event.startDay)return format.formatRange(start,new Date(event.endDay+'T12:00:00'));
+    return format.format(start);
+  }
+  function renderGolf(card,d){
+    const event=d.current;
+    if(event){
+      const row=make('div',undefined,'score-game pga-tournament');
+      row.append(make('p',event.state==='in'?(d.stale?'Last reported live':'Live tournament'):'Last tournament','daily-byline'),make('h4',event.name),make('p',tournamentDates(event),'daily-byline'));
+      if(event.location)row.append(make('p',event.location,'muted'));
+      row.append(make('p',(event.state==='post'?'Final standings':event.status||'In progress')+(event.round?' · Round '+event.round:''),'daily-byline'));
+      if(event.leaders?.length){
+        row.append(make('p','Top 10','daily-byline'));
+        const table=make('table',undefined,'box-score-table pga-leaderboard');table.append(make('caption','PGA Tour · Top 10 · '+event.name,'sr-only'));
+        const head=make('thead'),tr=make('tr');for(const label of ['Pos','Player','Score','Thru']){const th=make('th',label);th.scope='col';tr.append(th);}head.append(tr);table.append(head);
+        const body=make('tbody');for(const player of event.leaders.slice(0,10)){const tr=make('tr'),name=make('th',player.name);name.scope='row';tr.append(make('td',player.rank),name,make('td',player.score,'score-total'),make('td',player.thru));body.append(tr);}table.append(body);
+        const wrap=make('div',undefined,'box-score-scroll');wrap.append(table);row.append(wrap,make('p','Score relative to par · T = tied · F = finished','daily-credit'));
+      }else row.append(make('p','Leaderboard is not yet available.','muted'));
+      row.append(link('Full leaderboard ↗',event.url));card.append(row);
+    }else card.append(make('p','Tournament results are not yet available.','muted'));
+    const next=make('div',undefined,'score-next pga-next');next.append(make('p','Next tournament','daily-byline'));
+    if(d.next){next.append(make('h4',d.next.name),make('p',tournamentDates(d.next)),make('p',d.next.location||(d.next.detailsUnavailable?'Venue details unavailable.':'Venue to be announced.'),'muted'));if(d.next.timeTBD)next.append(make('p','Tee times to be announced.','daily-credit'));next.append(link('Tournament details ↗',d.next.url));}
+    else next.append(make('p','Next tournament not yet listed.','muted'));
+    card.append(next);if(d.notice)card.append(make('p',d.notice,'daily-credit'));
+  }
   function renderLeague(card,d,league){
     card.replaceChildren(make('h3',d.label));
+    if(league==='pga')renderGolf(card,d);
+    else{
     if(!d.summaries?.length)card.append(make('p','No team schedules available. Choose a favorite in Settings → Sports.','muted'));
     for(const summary of d.summaries||[]){
       const row=make('div',undefined,'score-game');row.append(make('h4',(summary.favorite?'★ ':'')+summary.name));
@@ -153,6 +184,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
       if(summary.next){next.append(make('p',summary.next.teams.map(t=>t.name).join(' vs ')),make('p',gameDate(summary.next)),make('p',summary.next.location||'Venue to be announced','muted'));}else next.append(make('p','Next game not yet announced.','muted'));
       row.append(next,make('p',stamp({provider:'ESPN schedule',stale:summary.stale,fetchedAt:summary.fetchedAt}),'daily-credit'));card.append(row);
     }
+    }
     if(prefs.sportsNews){const headlines=make('div',undefined,'sports-headlines');for(const n of (d.headlines||[]).slice(0,prefs.sportsNewsLimit)){const p=make('p');p.append(articleLink(n.title,n.url));headlines.append(p);}card.append(headlines);if(d.newsStale)card.append(make('p','Sports headlines unavailable or cached.','muted'));}
     card.append(make('p',stamp(d),'daily-credit'));
   }
@@ -161,14 +193,15 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     if(!prefs.leagues.length){box.replaceChildren(make('p','Choose leagues in Settings → Sports.','muted'));return;}
     await Promise.all(prefs.leagues.map(async league=>{
       let card=box.querySelector('[data-league="'+league+'"]');
-      if(!card){card=make('section',undefined,'league-board');card.dataset.league=league;card.append(make('h3',league.toUpperCase()),make('p','Loading scores…','muted'));box.append(card);}
+      if(!card){card=make('section',undefined,'league-board');card.dataset.league=league;card.append(make('h3',league==='pga'?'PGA Tour':league.toUpperCase()),make('p','Loading scores…','muted'));box.append(card);}
       try{
         const favorites=prefs.favorites[league]||[];
         const d=await get('/api/daily/sports?'+new URLSearchParams({league,limit:prefs.sportsLimit,favorites:favorites.join(',')}));if(token!==generation)return;
+        if(league==='pga'&&shownSports?.data.pga?.current?.leaders?.length&&!d.current?.leaders?.length)throw Error('PGA leaderboard unavailable');
         if(shownSports?.data[league]?.summaries?.some(s=>!s.error)&&!d.summaries?.some(s=>!s.error))throw Error('Team schedules unavailable');
         renderLeague(card,d,league);
         shownSports=remember('sports',{...(shownSports?.data||{}),[league]:d});
-      }catch(e){if(token!==generation)return;const saved=shownSports?.data[league];if(saved){renderLeague(card,{...saved,stale:true,summaries:saved.summaries?.map(s=>({...s,stale:true}))},league);card.append(make('p','Refresh unavailable · Showing saved scores','daily-credit'));}else card.replaceChildren(make('h3',league.toUpperCase()),make('p',e.message+' · Refresh to retry.','muted'));}
+      }catch(e){if(token!==generation)return;const saved=shownSports?.data[league];if(saved){renderLeague(card,{...saved,stale:true,summaries:saved.summaries?.map(s=>({...s,stale:true}))},league);card.append(make('p','Refresh unavailable · Showing saved scores','daily-credit'));}else card.replaceChildren(make('h3',league==='pga'?'PGA Tour':league.toUpperCase()),make('p',e.message+' · Refresh to retry.','muted'));}
     }));if(token===generation)lastSports=Date.now();
   }
   function restore(){
@@ -186,7 +219,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
   function tab(name){const tabs=[...document.querySelectorAll('[data-settings-tab]')];for(const t of tabs){const chosen=t.dataset.settingsTab===name;t.setAttribute('aria-selected',String(chosen));t.tabIndex=chosen?0:-1;$('settings-panel-'+t.dataset.settingsTab).hidden=!chosen;}writeStore('news-osint.settings-tab',name);if(name==='sports'&&draft)loadTeams();}
   function sourceChoices(){if(!draft)return;const box=$('daily-source-choices');box.replaceChildren();for(const s of state.sourceDraft||[]){const label=make('label'),input=make('input');input.type='checkbox';input.checked=!draft.newsSources||draft.newsSources.includes(s.id);input.disabled=!s.enabled;input.dataset.feedId=s.id;input.onchange=()=>{draft.newsSources=[...box.querySelectorAll('input:checked')].map(x=>x.dataset.feedId);};label.append(input,document.createTextNode(s.name+(s.enabled?'':' (disabled)')));box.append(label);}}
   let teamsRequest=0;
-  async function loadTeams(){const request=++teamsRequest;const box=$('daily-sports-choices');box.replaceChildren();for(const league of ['nhl','nfl','mlb']){const section=make('div',undefined,'settings-league'),label=make('label'),check=make('input');check.type='checkbox';check.checked=draft.leagues.includes(league);check.onchange=()=>{draft.leagues=['nhl','nfl','mlb'].filter(l=>l===league?check.checked:draft.leagues.includes(l));};label.append(check,document.createTextNode(league.toUpperCase()));section.append(label);box.append(section);const select=make('select');select.multiple=true;select.size=5;select.setAttribute('aria-label',league.toUpperCase()+' favorite teams');const status=make('p','Loading teams…','muted');section.append(status);get('/api/daily/teams?league='+league).then(d=>{if(request!==teamsRequest)return;for(const t of d.teams){const option=new Option(t.name,t.id);option.selected=(draft.favorites[league]||[]).includes(t.id);select.append(option);}select.onchange=()=>draft.favorites[league]=[...select.selectedOptions].map(o=>o.value);status.textContent='Favorites appear first, up to your display limit · Ctrl/Cmd click to select several';section.append(select);}).catch(e=>{status.textContent=e.message;section.append(button('Retry loading teams',loadTeams));});}}
+  async function loadTeams(){const request=++teamsRequest;const box=$('daily-sports-choices');box.replaceChildren();for(const league of sportsLeagues){const section=make('div',undefined,'settings-league'),label=make('label'),check=make('input');check.type='checkbox';check.checked=draft.leagues.includes(league);check.onchange=()=>{draft.leagues=sportsLeagues.filter(l=>l===league?check.checked:draft.leagues.includes(l));};label.append(check,document.createTextNode(league==='pga'?'PGA Tour':league.toUpperCase()));section.append(label);box.append(section);if(league==='pga'){section.append(make('p','A top-ten leaderboard from the current or latest tournament, followed by the next tournament dates and venue. The team-summary limit does not affect golf.','muted'));continue;}const select=make('select');select.multiple=true;select.size=5;select.setAttribute('aria-label',league.toUpperCase()+' favorite teams');const status=make('p','Loading teams…','muted');section.append(status);get('/api/daily/teams?league='+league).then(d=>{if(request!==teamsRequest)return;for(const t of d.teams){const option=new Option(t.name,t.id);option.selected=(draft.favorites[league]||[]).includes(t.id);select.append(option);}select.onchange=()=>draft.favorites[league]=[...select.selectedOptions].map(o=>o.value);status.textContent='Favorites appear first, up to your display limit · Ctrl/Cmd click to select several';section.append(select);}).catch(e=>{status.textContent=e.message;section.append(button('Retry loading teams',loadTeams));});}}
   function locationLabel(){
     $('daily-location-current').textContent=draft.location?.name||'No weather location selected';
     const follow=$('daily-map-follow-weather').checked;
