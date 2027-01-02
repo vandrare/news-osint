@@ -22,3 +22,10 @@ export function agendaGroups(events,zone,today=dayKey(zone)){
   for(const event of events){const date=dayKey(zone,new Date(event.start)),key=date<today?today:date;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(event);}
   return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([date,events])=>({date,events:events.sort((a,b)=>Number(!a.allDay)-Number(!b.allDay)||a.start.localeCompare(b.start))}));
 }
+
+export function historyDate(date,year){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return String(year||'Date unavailable');
+  const day=new Date(date+'T12:00:00');if(Number.isNaN(day.getTime()))return String(year||'Date unavailable');
+  const monthDay=day.toLocaleDateString('en-US',{month:'long',day:'numeric'});
+  return monthDay+(year?' '+year:'');
+}

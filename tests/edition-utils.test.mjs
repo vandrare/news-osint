@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {panelSettings,matchesTopic,regionalStories,perspectives,agendaGroups} from '../static/edition-utils.mjs';
+import {panelSettings,matchesTopic,regionalStories,perspectives,agendaGroups,historyDate} from '../static/edition-utils.mjs';
 const story=(title,source='A',url=source)=>({title,summary:'',source,sourceId:source,url});
 test('panel preferences preserve order, deduplicate and ignore unknown panels',()=>{
  const p=panelSettings({order:['agenda','bad','agenda'],enabled:['agenda','agenda','bad'],limit:20});
@@ -31,4 +31,10 @@ test('agenda groups events by their selected-zone date and puts today before fut
  const result=agendaGroups(events,'America/Phoenix','2027-01-01');
  assert.deepEqual(result.map(g=>g.date),['2027-01-01','2027-01-02','2027-01-03']);
  assert.deepEqual(result[0].events.map(e=>e.title),['Ongoing','Tonight']);
+});
+
+test('historical highlights use the event year with the calendar month and day',()=>{
+ assert.equal(historyDate('2027-01-01','2019'),'January 1 2019');
+ assert.equal(historyDate('2028-02-29','2000'),'February 29 2000');
+ assert.equal(historyDate('bad','2019'),'2019');
 });

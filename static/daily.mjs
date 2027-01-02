@@ -206,6 +206,13 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
   $('daily-windy-expand').onclick=radar;
   document.addEventListener('visibilitychange',syncWindy);
   $('daily-import-weather').onclick=async()=>{try{const d=await get('/api/daily/defaults');if(!d.location)throw Error('Isobar has no saved location. Search for a city below.');draft.location=d.location;$('daily-units').value=d.units;locationLabel();}catch(e){msg('daily-location-results',e.message);}};
+  function scrollContent(top){$('daily-view').scrollTo({top,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
+  for(const anchor of document.querySelectorAll('.edition-nav a[href^="#"]'))anchor.addEventListener('click',event=>{
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    const target=$(anchor.hash.slice(1));if(!target)return;event.preventDefault();
+    const main=$('daily-view');scrollContent(Math.max(0,main.scrollTop+target.getBoundingClientRect().top-main.getBoundingClientRect().top-16));
+  });
+  $('daily-return-top').onclick=()=>{scrollContent(0);$('daily-view').focus({preventScroll:true});};
   $('daily-refresh').onclick=refresh;$('daily-weather-settings').onclick=async()=>{await openSettings();tab('weather');};$('daily-sports-settings').onclick=async()=>{await openSettings();tab('sports');};$('daily-radar-close').onclick=()=>$('daily-radar-dialog').close();$('daily-radar-dialog').onclose=()=>$('daily-radar-frame').removeAttribute('src');
   setInterval(()=>{if(!active||document.hidden||busy)return;apply();if(prefs.refreshMinutes&&Date.now()-lastNews>prefs.refreshMinutes*60000)news();if(Date.now()-lastWeather>600000)weather();if(Date.now()-lastAlerts>300000)alerts();if(Date.now()-lastSports>60000)sports();},60000);
   apply();restore();clippings();
