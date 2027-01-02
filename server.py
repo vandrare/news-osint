@@ -4,6 +4,7 @@ import argparse
 import local_ai
 import research_subject as subject_lookup
 import antigravity_ai
+from build_info import build_info
 from daily_services import DailyServices
 from daily_agenda import Agenda
 import concurrent.futures
@@ -29,7 +30,8 @@ from html.parser import HTMLParser
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get('NEWS_OSINT_STATE', Path.home() / '.local/state/news-osint'))
-VERSION = '0.2'
+BUILD = build_info(ROOT)
+VERSION = BUILD['version']
 UA = f'News-OSINT/{VERSION} (personal local desktop news reader)'
 FEEDS = {
     'google': ('Google News', 'https://news.google.com/rss?hl=en-US&gl=US&ceid=US%3Aen'),
@@ -712,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.respond(json.dumps({'error': str(exc)}).encode(), 'application/json', 400)
         except OSError:
-            message = 'AI request failed. Check the selected provider and try again.' if ai else 'Feed could not be fetched. Check the URL and connection.' if self.path == '/api/sources/test' else 'Feed settings could not be saved.' if settings else 'The article reader could not start. Use Open in browser instead.'
+            message = 'AI request failed. Check the selected provider and try again.' if ai else 'Feed could not be fetched. Check the URL and connection.' if self.path == '/api/sources/test' else 'Feed settings could not be saved.' if settings else 'The app browser could not start. Check that Electron is installed.'
             self.respond(json.dumps({'error': message}).encode(), 'application/json', 503)
 
     def stream_analysis(self, data):
@@ -757,7 +759,7 @@ class Handler(BaseHTTPRequestHandler):
                       '/api/daily/alerts': lambda: daily.alerts(params),
                       '/api/daily/sports': lambda: daily.sports(params),
                       '/api/daily/teams': lambda: daily.teams(params),
-                      '/api/health': lambda: {'app': 'news-osint', 'version': VERSION},
+                      '/api/health': lambda: {'app': 'news-osint', **BUILD},
                       '/api/ai/models': lambda: antigravity_ai.models() if params.get('provider')=='antigravity' else local_ai.models(),
                       '/api/theme': theme, '/api/news': lambda: news(params),
                       '/api/sources': lambda: {'sources': sources()},

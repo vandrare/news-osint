@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {panelSettings,matchesTopic,regionalStories,perspectives,agendaGroups,historyDate} from '../static/edition-utils.mjs';
+import {panelSettings,matchesTopic,regionalStories,perspectives,agendaGroups,historyDate,sectionMenuSettings,editionDate} from '../static/edition-utils.mjs';
 const story=(title,source='A',url=source)=>({title,summary:'',source,sourceId:source,url});
 test('panel preferences preserve order, deduplicate and ignore unknown panels',()=>{
  const p=panelSettings({order:['agenda','bad','agenda'],enabled:['agenda','agenda','bad'],limit:20});
@@ -37,4 +37,18 @@ test('historical highlights use the event year with the calendar month and day',
  assert.equal(historyDate('2027-01-01','2019'),'January 1 2019');
  assert.equal(historyDate('2028-02-29','2000'),'February 29 2000');
  assert.equal(historyDate('bad','2019'),'2019');
+});
+
+test('section menu retains custom labels and order and restores missing known sections',()=>{
+ const menu=sectionMenuSettings([{id:'sports',label:'  Scores  '},{id:'unknown',label:'Bad'},{id:'sports',label:'Duplicate'},{id:'weather',label:'  '},null]);
+ assert.deepEqual(menu.slice(0,2),[{id:'sports',label:'Scores'},{id:'weather',label:'Weather'}]);
+ assert.equal(menu.length,5);assert.equal(menu[2].id,'headlines');
+ assert.deepEqual(sectionMenuSettings({bad:true}),sectionMenuSettings());
+ assert.equal(sectionMenuSettings([{id:'headlines',label:'x'.repeat(60)}])[0].label.length,48);
+});
+
+test('edition footer dates use English ordinal days, including the teens',()=>{
+ for(const [day,suffix] of [[1,'st'],[2,'nd'],[3,'rd'],[4,'th'],[11,'th'],[12,'th'],[13,'th'],[21,'st'],[22,'nd'],[23,'rd'],[31,'st']]){
+  assert.equal(editionDate(new Date(2027,0,day,12)),`January ${day}${suffix} 2027`);
+ }
 });

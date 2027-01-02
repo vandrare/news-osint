@@ -1,5 +1,18 @@
 import {groupCoverage} from './research-utils.mjs';
 export const PANELS=[['local','Local Briefing'],['world','Around the World'],['perspectives','Different Perspectives'],['developing','Developing Stories'],['history','On This Day'],['agenda','Today’s Agenda']];
+export const SECTION_MENU=[['headlines','Headlines','daily-headlines'],['weather','Weather','daily-weather-section'],['extras','More in your edition','daily-edition-extras'],['sports','Sports','daily-sports-section'],['clippings','Saved clippings','daily-clippings-section']];
+export function sectionMenuSettings(value){
+  const saved=Array.isArray(value)?value:[],known=new Map(SECTION_MENU.map(([id,label])=>[id,label])),seen=new Set(),rows=[];
+  for(const row of [...saved,...SECTION_MENU.map(([id,label])=>({id,label}))]){
+    if(!row||!known.has(row.id)||seen.has(row.id))continue;
+    seen.add(row.id);rows.push({id:row.id,label:typeof row.label==='string'&&row.label.trim()?row.label.trim().slice(0,48):known.get(row.id)});
+  }
+  return rows;
+}
+export function editionDate(date=new Date()){
+  const day=date.getDate(),suffix=day%100>=11&&day%100<=13?'th':({1:'st',2:'nd',3:'rd'}[day%10]||'th');
+  return date.toLocaleDateString('en-US',{month:'long'})+' '+day+suffix+' '+date.getFullYear();
+}
 export function panelSettings(value={}){
   const known=new Set(PANELS.map(([id])=>id)),order=[...new Set((Array.isArray(value.order)?value.order:[]).filter(id=>known.has(id)))];
   return {order:[...order,...[...known].filter(id=>!order.includes(id))],enabled:Array.isArray(value.enabled)?[...new Set(value.enabled.filter(id=>known.has(id)))]:[...known],limit:[2,3,4,5,6].includes(value.limit)?value.limit:3,localQuery:typeof value.localQuery==='string'?value.localQuery.slice(0,180):''};

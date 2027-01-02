@@ -85,7 +85,7 @@ function createWindow() {
   const bounds=centeredBounds({x:0,y:0,...dimensions},area,dimensions);
   if(process.env.HYPRLAND_INSTANCE_SIGNATURE){
     // Set initial compositor geometry before mapping: no visible move or resize.
-    const rule=`if _G.news_osint_reader_rule then pcall(function() _G.news_osint_reader_rule:set_enabled(false) end) end; _G.news_osint_reader_rule=hl.window_rule({name="news-osint-reader-${process.pid}",match={class="^(electron|news-osint-reader)$",title="^News-OSINT Reader$"},float=true,center=true,no_anim=true,size={${bounds.width},${bounds.height}},suppress_event="maximize fullscreen"})`;
+    const rule=`if _G.news_osint_reader_rule then pcall(function() _G.news_osint_reader_rule:set_enabled(false) end) end; local effects={name="news-osint-reader-${process.pid}",match={class="^(electron|news-osint-reader)$",title="^News-OSINT Reader$"},float=true,center=true,no_anim=true,size={${bounds.width},${bounds.height}},suppress_event="maximize fullscreen"}; if hl.plugin and hl.plugin.hyprbars then effects["hyprbars:no_bar"]=true end; _G.news_osint_reader_rule=hl.window_rule(effects)`;
     try{execFileSync('hyprctl',['eval',rule],{timeout:1500,stdio:'pipe'});}catch{/* Native geometry remains available on other compositor versions. */}
   }
   win = new BrowserWindow({...bounds,
@@ -120,7 +120,7 @@ function createWindow() {
     code = event.errorCode ?? code;
     isMainFrame = event.isMainFrame ?? isMainFrame;
     if(!isMainFrame || code===-3)return;
-    currentError='This page could not load. Try again or open it in your browser.';
+    currentError='This page could not load. Try again or use Open in system browser.';
     article.setVisible(false);sendState();
   });
   ipcMain.on('reader:action',(event,action)=>{
