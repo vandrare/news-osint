@@ -61,3 +61,5 @@ body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7
 #daily-sports[data-league-count="1"]{grid-template-columns:minmax(0,1fr)}
 
 .pga-leaderboard thead th:nth-child(2){text-align:left}
+
+.pga-expanded{max-height:min(480px,60vh);overflow-y:auto;overscroll-behavior:contain}.pga-expanded thead{position:sticky;top:0;background:var(--bg);z-index:1}.pga-leaderboard-toggle{border:0;padding:0;background:transparent;color:var(--accent);font-size:10px}.pga-leaderboard-toggle:hover{text-decoration:underline;background:transparent}

@@ -22,13 +22,19 @@ class GolfTests(unittest.TestCase):
     def service(self,loader,stale=False):
         return GolfServices(loader,lambda key,ttl,fn,**kw:(fn(),stale),lambda url:url if url.startswith('https://') else '')
 
-    def test_leaderboard_sorts_provider_ranks_preserves_ties_and_limits_ten(self):
+    def test_full_leaderboard_sorts_ranks_preserves_ties_and_includes_withdrawals(self):
         players=[player(i) for i in range(1,15)]
         players[1]=player(2,'T2','0');players[2]=player(3,'T2','3');players[8]=player(9,'9','-1','WD')
         rows=leaderboard_rows(event(players=list(reversed(players))))
         self.assertEqual(rows[0]['name'],'Golfer 1');self.assertEqual(rows[1]['rank'],'T2');self.assertEqual(rows[1]['score'],'E');self.assertEqual(rows[2]['score'],'+3')
-        self.assertNotIn('Golfer 9',[p['name'] for p in rows]);self.assertLessEqual(len(rows),10)
+        self.assertEqual(len(rows),14);self.assertEqual(rows[-1]['name'],'Golfer 9');self.assertEqual(rows[-1]['thru'],'WD');self.assertIn('Golfer 14',[p['name'] for p in rows])
         self.assertEqual(rows[0]['thru'],'F')
+
+    def test_full_field_retains_unscored_and_cut_entries(self):
+        unscored=player(20,rank='—');unscored['score']={}
+        cut=player(21,rank='—',status='CUT')
+        rows=leaderboard_rows(event(players=[unscored,cut,player(1)]))
+        self.assertEqual(rows[0]['rank'],'1');self.assertEqual(rows[1]['score'],'—');self.assertEqual(rows[2]['rank'],'CUT')
 
     def test_live_round_holes_and_host_course(self):
         value=tournament(event(state='in',players=[player(1,'1','-7','IN')]))
@@ -42,7 +48,7 @@ class GolfTests(unittest.TestCase):
             if 'scoreboard' in url:return schedule(upcoming)
             return {'events':[upcoming if '&event=2' in url else previous]}
         result=self.service(load).sports(NOW)
-        self.assertEqual(result['current']['id'],'1');self.assertEqual(len(result['current']['leaders']),10)
+        self.assertEqual(result['current']['id'],'1');self.assertEqual(len(result['current']['leaders']),14)
         self.assertEqual(result['next']['startDay'],'2027-01-21');self.assertEqual(result['next']['endDay'],'2027-01-24');self.assertIn('Host Course',result['next']['location'])
         self.assertEqual(result['headlines'][0]['title'],'Golf news');self.assertFalse(result['stale'])
 
@@ -82,7 +88,7 @@ class GolfTests(unittest.TestCase):
             if 'scoreboard' in url:return schedule(upcoming)
             return {'events':[upcoming if '&event=2' in url else event()]}
         result=self.service(load,True).sports(NOW)
-        self.assertTrue(result['stale']);self.assertTrue(result['newsStale']);self.assertEqual(len(result['current']['leaders']),10)
+        self.assertTrue(result['stale']);self.assertTrue(result['newsStale']);self.assertEqual(len(result['current']['leaders']),14)
 
     def test_outage_is_distinct_from_empty_results(self):
         def offline(url):raise OSError('offline')

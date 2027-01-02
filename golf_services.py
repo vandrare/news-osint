@@ -34,12 +34,11 @@ def score_text(value):
 def leaderboard_rows(event):
     competition = (event.get('competitions') or [{}])[0]
     rows = []
-    for player in competition.get('competitors', []):
+    for player in competition.get('competitors', [])[:500]:
         status = player.get('status') or {}
         kind = status.get('type', {})
         abbreviation = kind.get('shortDetail') or status.get('displayValue', '')
-        if abbreviation.upper() in ('CUT', 'MC', 'MDF', 'WD', 'DQ'):
-            continue
+        inactive = abbreviation.upper() in ('CUT', 'MC', 'MDF', 'WD', 'DQ', 'RET', 'DNS', 'DSQ')
         position = status.get('position') or player.get('position') or {}
         rank = str(position.get('displayName') or position.get('displayValue') or '')
         rank_number = re.match(r'^T?(\d+)$', rank)
@@ -49,18 +48,18 @@ def leaderboard_rows(event):
         except (TypeError, ValueError):
             order = 9999
         score = score_text(player.get('score'))
-        if score is None or (rank_number is not None and rank_number > 10) or (rank_number is None and not 1 <= order <= 10):
-            continue
+        if inactive:
+            rank, rank_number = abbreviation.upper(), None
         athlete = player.get('athlete') or player.get('team') or {}
         if not athlete.get('displayName') and not athlete.get('fullName'):
             continue
         finished = kind.get('name') in ('STATUS_FINISH', 'STATUS_FINISHED') or event_state(event) == 'post'
-        thru = 'F' if finished else status.get('displayThru', status.get('thru'))
+        thru = abbreviation.upper() if inactive else 'F' if finished else status.get('displayThru', status.get('thru'))
         rows.append(dict(id=str(player.get('id', '')), name=athlete.get('displayName') or athlete['fullName'],
-                         rank=rank or '—', score=score, thru=str(thru) if thru is not None else '—',
+                         rank=rank or '—', score=score or '—', thru=str(thru) if thru is not None else '—',
                          order=order, rankNumber=rank_number))
-    rows.sort(key=lambda p: (p['rankNumber'] if p['rankNumber'] is not None else p['order'], p['order']))
-    return [{k: v for k, v in row.items() if k not in ('order', 'rankNumber')} for row in rows[:10]]
+    rows.sort(key=lambda p: (p['rankNumber'] is None, p['rankNumber'] if p['rankNumber'] is not None else p['order'], p['order']))
+    return [{k: v for k, v in row.items() if k not in ('order', 'rankNumber')} for row in rows]
 
 
 def tournament(event):
@@ -77,7 +76,7 @@ def tournament(event):
                 state=event_state(event), status=kind.get('shortDetail') or kind.get('description') or '',
                 round=competition.get('status', {}).get('period'), primary=bool(event.get('primary')),
                 location=location, timeTBD=not bool(event.get('timeValid')), startAt=event.get('date'),
-                leaders=leaderboard_rows(event), url='https://www.espn.com/golf/leaderboard?tournamentId='+identifier)
+                leaders=leaderboard_rows(event), leaderboardComplete=len(competition.get('competitors', []))<=500, url='https://www.espn.com/golf/leaderboard?tournamentId='+identifier)
 
 
 class GolfServices:
@@ -92,7 +91,7 @@ class GolfServices:
             if not isinstance(raw.get('events'), list):
                 raise ValueError('PGA leaderboard unavailable.')
             return dict(events=[tournament(e) for e in raw['events'][:12]], fetchedAt=time.time())
-        return self.cache('daily:pga-board:v1:'+(identifier or 'current'), ttl, lookup, stale=True)
+        return self.cache('daily:pga-board:v2:'+(identifier or 'current'), ttl, lookup, stale=True)
 
     def schedule(self, year=None):
         def lookup():
@@ -101,7 +100,7 @@ class GolfServices:
                 raise ValueError('PGA schedule unavailable.')
             calendar = [tournament({**item, 'date':item.get('startDate')}) for league in raw.get('leagues', []) for item in league.get('calendar', []) if isinstance(item, dict)]
             return dict(calendar=calendar, events=[tournament(e) for e in raw['events'][:12]], fetchedAt=time.time())
-        return self.cache('daily:pga-schedule:v1:'+str(year or 'current'), 21600 if year else 300, lookup, stale=True)
+        return self.cache('daily:pga-schedule:v2:'+str(year or 'current'), 21600 if year else 300, lookup, stale=True)
 
     def sports(self, now=None):
         today = (now or dt.datetime.now().astimezone()).date().isoformat()

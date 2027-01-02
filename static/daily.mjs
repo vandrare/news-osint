@@ -149,6 +149,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     if(event.endDay&&event.endDay>event.startDay)return format.formatRange(start,new Date(event.endDay+'T12:00:00'));
     return format.format(start);
   }
+  let golfExpandedId=null,golfScrollTop=0;
   function renderGolf(card,d){
     const event=d.current;
     if(event){
@@ -157,13 +158,25 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
       if(event.location)row.append(make('p',event.location,'muted'));
       row.append(make('p',(event.state==='post'?'Final standings':event.status||'In progress')+(event.round?' · Round '+event.round:''),'daily-byline'));
       if(event.leaders?.length){
-        row.append(make('p','Top 10','daily-byline'));
-        const table=make('table',undefined,'box-score-table pga-leaderboard');table.append(make('caption','PGA Tour · Top 10 · '+event.name,'sr-only'));
+        if(golfExpandedId&&golfExpandedId!==event.id){golfExpandedId=null;golfScrollTop=0;}
+        const heading=make('p',undefined,'daily-byline');row.append(heading);
+        const table=make('table',undefined,'box-score-table pga-leaderboard'),caption=make('caption',undefined,'sr-only');table.append(caption);
         const head=make('thead'),tr=make('tr');for(const label of ['Pos','Player','Score','Thru']){const th=make('th',label);th.scope='col';tr.append(th);}head.append(tr);table.append(head);
-        const body=make('tbody');for(const player of event.leaders.slice(0,10)){const tr=make('tr'),name=make('th',player.name);name.scope='row';tr.append(make('td',player.rank),name,make('td',player.score,'score-total'),make('td',player.thru));body.append(tr);}table.append(body);
-        const wrap=make('div',undefined,'box-score-scroll');wrap.append(table);row.append(wrap,make('p','Score relative to par · T = tied · F = finished','daily-credit'));
+        const body=make('tbody');table.append(body);const wrap=make('div',undefined,'box-score-scroll');wrap.id='pga-leaderboard-rows';wrap.append(table);
+        const toggle=button('',()=>{golfExpandedId=golfExpandedId===event.id?null:event.id;golfScrollTop=0;drawRows();toggle.focus({preventScroll:true});});toggle.className='pga-leaderboard-toggle';toggle.setAttribute('aria-controls',wrap.id);
+        function drawRows(){
+          const expanded=golfExpandedId===event.id;
+          heading.textContent=expanded?'Full leaderboard · '+event.leaders.length+' entries':'Top 3';caption.textContent='PGA Tour · '+(expanded?'Full leaderboard':'Top 3')+' · '+event.name;
+          body.replaceChildren();for(const player of (expanded?event.leaders:event.leaders.slice(0,3))){const tr=make('tr'),name=make('th',player.name);name.scope='row';tr.append(make('td',player.rank),name,make('td',player.score,'score-total'),make('td',player.thru));body.append(tr);}
+          wrap.classList.toggle('pga-expanded',expanded);toggle.textContent=expanded?'Show top 3 ▴':'Full leaderboard ▾';toggle.setAttribute('aria-expanded',String(expanded));
+          const savedTop=expanded?golfScrollTop:0;requestAnimationFrame(()=>{if(wrap.isConnected)wrap.scrollTop=savedTop;});
+        }
+        drawRows();wrap.onscroll=()=>{if(golfExpandedId===event.id)golfScrollTop=wrap.scrollTop;};
+        row.append(wrap,make('p','Score relative to par · T = tied · F = finished','daily-credit'));
+        if(event.leaders.length>3&&event.leaderboardComplete)row.append(toggle);
+        else if(event.leaders.length>3)row.append(make('p','Saved preview · Refresh to load the full leaderboard.','daily-credit'));
       }else row.append(make('p','Leaderboard is not yet available.','muted'));
-      row.append(link('Full leaderboard ↗',event.url));card.append(row);
+      card.append(row);
     }else card.append(make('p','Tournament results are not yet available.','muted'));
     const next=make('div',undefined,'score-next pga-next');next.append(make('p','Next tournament','daily-byline'));
     if(d.next){next.append(make('h4',d.next.name),make('p',tournamentDates(d.next)),make('p',d.next.location||(d.next.detailsUnavailable?'Venue details unavailable.':'Venue to be announced.'),'muted'));if(d.next.timeTBD)next.append(make('p','Tee times to be announced.','daily-credit'));next.append(link('Tournament details ↗',d.next.url));}
@@ -219,7 +232,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
   function tab(name){const tabs=[...document.querySelectorAll('[data-settings-tab]')];for(const t of tabs){const chosen=t.dataset.settingsTab===name;t.setAttribute('aria-selected',String(chosen));t.tabIndex=chosen?0:-1;$('settings-panel-'+t.dataset.settingsTab).hidden=!chosen;}writeStore('news-osint.settings-tab',name);if(name==='sports'&&draft)loadTeams();}
   function sourceChoices(){if(!draft)return;const box=$('daily-source-choices');box.replaceChildren();for(const s of state.sourceDraft||[]){const label=make('label'),input=make('input');input.type='checkbox';input.checked=!draft.newsSources||draft.newsSources.includes(s.id);input.disabled=!s.enabled;input.dataset.feedId=s.id;input.onchange=()=>{draft.newsSources=[...box.querySelectorAll('input:checked')].map(x=>x.dataset.feedId);};label.append(input,document.createTextNode(s.name+(s.enabled?'':' (disabled)')));box.append(label);}}
   let teamsRequest=0;
-  async function loadTeams(){const request=++teamsRequest;const box=$('daily-sports-choices');box.replaceChildren();for(const league of sportsLeagues){const section=make('div',undefined,'settings-league'),label=make('label'),check=make('input');check.type='checkbox';check.checked=draft.leagues.includes(league);check.onchange=()=>{draft.leagues=sportsLeagues.filter(l=>l===league?check.checked:draft.leagues.includes(l));};label.append(check,document.createTextNode(league==='pga'?'PGA Tour':league.toUpperCase()));section.append(label);box.append(section);if(league==='pga'){section.append(make('p','A top-ten leaderboard from the current or latest tournament, followed by the next tournament dates and venue. The team-summary limit does not affect golf.','muted'));continue;}const select=make('select');select.multiple=true;select.size=5;select.setAttribute('aria-label',league.toUpperCase()+' favorite teams');const status=make('p','Loading teams…','muted');section.append(status);get('/api/daily/teams?league='+league).then(d=>{if(request!==teamsRequest)return;for(const t of d.teams){const option=new Option(t.name,t.id);option.selected=(draft.favorites[league]||[]).includes(t.id);select.append(option);}select.onchange=()=>draft.favorites[league]=[...select.selectedOptions].map(o=>o.value);status.textContent='Favorites appear first, up to your display limit · Ctrl/Cmd click to select several';section.append(select);}).catch(e=>{status.textContent=e.message;section.append(button('Retry loading teams',loadTeams));});}}
+  async function loadTeams(){const request=++teamsRequest;const box=$('daily-sports-choices');box.replaceChildren();for(const league of sportsLeagues){const section=make('div',undefined,'settings-league'),label=make('label'),check=make('input');check.type='checkbox';check.checked=draft.leagues.includes(league);check.onchange=()=>{draft.leagues=sportsLeagues.filter(l=>l===league?check.checked:draft.leagues.includes(l));};label.append(check,document.createTextNode(league==='pga'?'PGA Tour':league.toUpperCase()));section.append(label);box.append(section);if(league==='pga'){section.append(make('p','Top three from the current or latest tournament; expand Full leaderboard to see the entire field, followed by the next tournament dates and venue. The team-summary limit does not affect golf.','muted'));continue;}const select=make('select');select.multiple=true;select.size=5;select.setAttribute('aria-label',league.toUpperCase()+' favorite teams');const status=make('p','Loading teams…','muted');section.append(status);get('/api/daily/teams?league='+league).then(d=>{if(request!==teamsRequest)return;for(const t of d.teams){const option=new Option(t.name,t.id);option.selected=(draft.favorites[league]||[]).includes(t.id);select.append(option);}select.onchange=()=>draft.favorites[league]=[...select.selectedOptions].map(o=>o.value);status.textContent='Favorites appear first, up to your display limit · Ctrl/Cmd click to select several';section.append(select);}).catch(e=>{status.textContent=e.message;section.append(button('Retry loading teams',loadTeams));});}}
   function locationLabel(){
     $('daily-location-current').textContent=draft.location?.name||'No weather location selected';
     const follow=$('daily-map-follow-weather').checked;
