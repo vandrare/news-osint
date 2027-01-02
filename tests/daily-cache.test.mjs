@@ -22,6 +22,7 @@ test('feed signature detects disabled, replaced and added feeds, ignoring source
 test('forecast and scores match location, units, favorite teams and display preferences',()=>{
  const weather=snapshot('weather',{current:{},hourly:{time:[]},daily:{time:[]}}),sports=snapshot('sports',{nhl:{summaries:[]}});
  assert.ok(cachedSection(weather,'weather',prefs));assert.ok(cachedSection(sports,'sports',prefs));
+ for(const weatherRefreshMinutes of [0,5,30,60])assert.ok(cachedSection(weather,'weather',{...prefs,weatherRefreshMinutes,alertsRefreshMinutes:15}));
  assert.equal(cachedSection(weather,'weather',{...prefs,units:'metric'}),null);
  assert.equal(cachedSection(weather,'weather',{...prefs,location:{...prefs.location,lat:34}}),null);
  assert.equal(cachedSection(sports,'sports',{...prefs,favorites:{nhl:['1']}}),null);

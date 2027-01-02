@@ -35,6 +35,22 @@ class DailyTests(unittest.TestCase):
         self.assertFalse(result['stale'])
         with self.assertRaises(ValueError): self.service(lambda u:{}).weather({'lat':0,'lon':0})
 
+    def test_forecast_cache_allows_the_five_minute_update_interval(self):
+        import server
+        with tempfile.TemporaryDirectory() as folder, patch.object(server,'STATE',Path(folder)), patch('server.time.time',return_value=1000) as clock:
+            with patch.object(server,'fetch',return_value=json.dumps({'current':{'temperature_2m':70}})) as fetch:
+                service=DailyServices(server.fetch,server.cached)
+                first=service.weather({'lat':33,'lon':-112})
+                clock.return_value=1299
+                self.assertEqual(service.weather({'lat':33,'lon':-112})['fetchedAt'],first['fetchedAt'])
+                self.assertEqual(fetch.call_count,1)
+                clock.return_value=1301
+                fetch.return_value=json.dumps({'current':{'temperature_2m':72}})
+                refreshed=service.weather({'lat':33,'lon':-112})
+                self.assertEqual(fetch.call_count,2)
+                self.assertEqual(refreshed['current']['temperature_2m'],72)
+                self.assertGreater(refreshed['fetchedAt'],first['fetchedAt'])
+
     def test_sports_partial_failure_and_unsafe_article(self):
         def load(url):
             if '/news?' in url: raise OSError('offline')

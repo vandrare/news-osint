@@ -100,3 +100,5 @@ body[data-weather-icons=colorful] .weather-icon-moon{stroke:#d0b5f4;fill:#e0cef7
 
 #daily-view[data-news-columns="1"] #daily-news-body{grid-template-columns:minmax(0,1fr)}
 .source-order-controls{display:flex;gap:4px;flex-shrink:0}.source-order-controls button{padding:5px 9px;font-size:14px}.source-editor-actions{flex-wrap:wrap}
+
+.settings-panel .weather-updates-title{margin-top:26px}

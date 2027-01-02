@@ -5,7 +5,7 @@ import {storyThumbnail} from './story-media.mjs';
 import {DAILY_CACHE_KEY,editionKey,feedSignature,cachedSection} from './daily-cache.mjs';
 // The front page has its own feed selection; Research Desk filters stay independent.
 export function createDaily({$,make,button,link,articleLink,get,readStore,writeStore,state,openSettings,openAnalysis,research,searchTopic,saveBookmarks}) {
-  let prefs={startView:'daily',refreshMinutes:15,units:'imperial',location:null,newsSources:null,headlineLimit:8,editionSelectionVersion:3,newsColumns:2,newsHours:24,weatherEnabled:true,weatherIcons:'colorful',hourlyEnabled:true,forecastEnabled:true,radarEnabled:true,weatherMapPin:true,alertsEnabled:true,mapFollowWeather:true,mapLocation:null,researchMapHome:'remember',leagues:['nhl','nfl','mlb'],favorites:{},sportsNews:true,sportsNewsLimit:2,sportsLimit:2,readerWidth:1280,readerHeight:1024,readingSize:'comfortable',serif:true,...readStore('news-osint.daily-settings',{})};
+  let prefs={startView:'daily',refreshMinutes:15,weatherRefreshMinutes:10,alertsRefreshMinutes:5,units:'imperial',location:null,newsSources:null,headlineLimit:8,editionSelectionVersion:3,newsColumns:2,newsHours:24,weatherEnabled:true,weatherIcons:'colorful',hourlyEnabled:true,forecastEnabled:true,radarEnabled:true,weatherMapPin:true,alertsEnabled:true,mapFollowWeather:true,mapLocation:null,researchMapHome:'remember',leagues:['nhl','nfl','mlb'],favorites:{},sportsNews:true,sportsNewsLimit:2,sportsLimit:2,readerWidth:1280,readerHeight:1024,readingSize:'comfortable',serif:true,...readStore('news-osint.daily-settings',{})};
   const sportsLeagues=['nhl','nfl','mlb','pga'];
   prefs.sectionMenu=sectionMenuSettings(prefs.sectionMenu);
   const sectionAnchors=new Map(SECTION_MENU.map(([id,,target])=>[id,id==='feeds'?$('daily-feeds-menu'):document.querySelector('.edition-nav a[href="#'+target+'"]')]));
@@ -28,11 +28,13 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
   if(prefs.pgaSectionVersion!==1){prefs.leagues=[...new Set([...prefs.leagues,'pga'])];prefs.pgaSectionVersion=1;}
   prefs.headlineLimit=editionHeadlineLimit(prefs.headlineLimit);prefs.editionSelectionVersion=3;
   if(![1,2].includes(prefs.newsColumns))prefs.newsColumns=2;
+  for(const [key,fallback] of [['weatherRefreshMinutes',10],['alertsRefreshMinutes',5]])if(![0,5,10,15,30,60].includes(prefs[key]))prefs[key]=fallback;
   if(!Number.isInteger(prefs.sportsNewsLimit)||prefs.sportsNewsLimit<1||prefs.sportsNewsLimit>5)prefs.sportsNewsLimit=2;
   // Preserve the old shared limit/show-hide choice until individual counts are saved.
   const previousNewsCount=prefs.sportsNews===false?0:prefs.sportsNewsLimit,savedNewsCounts=prefs.sportsNewsLimits||{};
   prefs.sportsNewsLimits=Object.fromEntries(sportsLeagues.map(league=>[league,Number.isInteger(savedNewsCounts[league])&&savedNewsCounts[league]>=0&&savedNewsCounts[league]<=5?savedNewsCounts[league]:previousNewsCount]));
   let ready=false,draft,items=[],active=false,generation=0,lastNews=0,lastWeather=0,lastAlerts=0,lastSports=0,busy=false;
+  let weatherTimer,weatherRequest=0,weatherLoading=false,alertsLoading=false;
   let cache=readStore(DAILY_CACHE_KEY,null),shownNews=null,shownWeather=null,shownSports=null,started=false;
   let feedView='edition',feedItems=[],feedRecord=null,feedLoading=false,feedError='',feedRequest=0,newsRequest=0,newsLoading=false,newsError='',editionNotice='',feedOptionsKey='',feedSizeFrame;
   let feedCache=readStore('news-osint.daily-feed-cache',null);
@@ -87,7 +89,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     writeStore(DAILY_CACHE_KEY,cache);return record;
   }
   function savedNotice(record){$('daily-updated').textContent='Saved edition · '+savedTime(record.savedAt);$('connection-status').textContent='Coverage saved · checking feeds';}
-  const fields={'start-view':'startView','refresh-minutes':'refreshMinutes',units:'units','headline-limit':'headlineLimit','news-hours':'newsHours','weather-enabled':'weatherEnabled','weather-icons':'weatherIcons','hourly-enabled':'hourlyEnabled','forecast-enabled':'forecastEnabled','radar-enabled':'radarEnabled','weather-map-pin':'weatherMapPin','alerts-enabled':'alertsEnabled','map-follow-weather':'mapFollowWeather','research-map-home':'researchMapHome','sports-limit':'sportsLimit','reader-width':'readerWidth','reader-height':'readerHeight','reading-size':'readingSize','news-columns':'newsColumns',serif:'serif'};
+  const fields={'start-view':'startView','refresh-minutes':'refreshMinutes','weather-refresh-minutes':'weatherRefreshMinutes','alerts-refresh-minutes':'alertsRefreshMinutes',units:'units','headline-limit':'headlineLimit','news-hours':'newsHours','weather-enabled':'weatherEnabled','weather-icons':'weatherIcons','hourly-enabled':'hourlyEnabled','forecast-enabled':'forecastEnabled','radar-enabled':'radarEnabled','weather-map-pin':'weatherMapPin','alerts-enabled':'alertsEnabled','map-follow-weather':'mapFollowWeather','research-map-home':'researchMapHome','sports-limit':'sportsLimit','reader-width':'readerWidth','reader-height':'readerHeight','reading-size':'readingSize','news-columns':'newsColumns',serif:'serif'};
   const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   const stamp=d=>`${d.stale?'Cached · ':''}${d.provider} · checked ${time(d.fetchedAt)}`;
   const msg=(el,text)=>$(el).replaceChildren(make('p',text,'muted'));
@@ -140,21 +142,38 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
     }finally{if(token===generation&&request===newsRequest){newsLoading=false;if(feedView==='edition'&&!items.length)renderNews();else renderHeadlineStatus();}}
   }
   function renderWeather(d){const box=$('daily-weather');box.replaceChildren(make('p',prefs.location.name,'weather-location'));const c=d.current;const current=make('div',undefined,'weather-current');const icon=weatherIcon(c.weather_code,c.is_day!==0);icon.setAttribute('role','img');icon.removeAttribute('aria-hidden');icon.setAttribute('aria-label',weatherName(c.weather_code));current.append(icon,make('div',Math.round(c.temperature_2m)+'°','weather-temperature'));box.append(current,make('p',weatherName(c.weather_code)),make('p',`Feels ${Math.round(c.apparent_temperature)}° · Wind ${Math.round(c.wind_speed_10m)} ${prefs.units==='imperial'?'mph':'km/h'}`,'muted'));if(prefs.hourlyEnabled){const row=make('div',undefined,'weather-hours');const start=Math.max(0,d.hourly.time?.findIndex(t=>t>=c.time)||0);for(let i=start;i<Math.min(start+6,d.hourly.time?.length||0);i++)row.append(make('span',`${d.hourly.time[i].slice(11,16)}\n${Math.round(d.hourly.temperature_2m[i])}°\n${d.hourly.precipitation_probability[i]}% rain`));box.append(row);}if(prefs.forecastEnabled){for(let i=0;i<(d.daily.time||[]).length;i++){const row=make('div',undefined,'weather-day');row.append(make('span',new Date(d.daily.time[i]+'T12:00:00').toLocaleDateString([],{weekday:'short'})),Object.assign(make('span',undefined,'weather-condition'),{title:weatherName(d.daily.weather_code[i])}),make('strong',`${Math.round(d.daily.temperature_2m_max[i])}° / ${Math.round(d.daily.temperature_2m_min[i])}°`));row.children[1].append(weatherIcon(d.daily.weather_code[i]),make('span',weatherName(d.daily.weather_code[i])));box.append(row);}}if(prefs.radarEnabled)box.append(button('View Windy radar ↗',radar));box.append(make('p',stamp(d),'daily-credit'),link('Weather data · Open-Meteo','https://open-meteo.com/'));}
+  function scheduleWeatherRefresh(){
+    clearTimeout(weatherTimer);
+    if(!ready||!started||!active||document.hidden||!prefs.weatherEnabled||!prefs.location)return;
+    const now=Date.now(),delays=[];
+    if(prefs.weatherRefreshMinutes&&!weatherLoading)delays.push(lastWeather+prefs.weatherRefreshMinutes*60000-now);
+    if(prefs.alertsEnabled&&prefs.alertsRefreshMinutes&&!alertsLoading)delays.push(lastAlerts+prefs.alertsRefreshMinutes*60000-now);
+    if(!delays.length)return;
+    weatherTimer=setTimeout(()=>{
+      if(!active||document.hidden)return;
+      const current=Date.now();
+      if(prefs.weatherRefreshMinutes&&!weatherLoading&&current-lastWeather>=prefs.weatherRefreshMinutes*60000)weather();
+      if(prefs.alertsEnabled&&prefs.alertsRefreshMinutes&&!alertsLoading&&current-lastAlerts>=prefs.alertsRefreshMinutes*60000)alerts();
+      scheduleWeatherRefresh();
+    },Math.max(0,Math.min(...delays)));
+  }
   async function weather(){
-    const token=generation;$('daily-weather-section').hidden=!prefs.weatherEnabled;
+    const token=generation,request=++weatherRequest;weatherLoading=false;$('daily-weather-section').hidden=!prefs.weatherEnabled;
     if(!prefs.weatherEnabled)return;
     if(!prefs.location){msg('daily-weather','Choose a weather location in Settings → Weather, or import it from Isobar.');$('daily-weather').setAttribute('aria-busy','false');return;}
+    weatherLoading=true;lastWeather=Date.now();$('daily-weather').setAttribute('aria-busy','true');
     try{
-      const d=await get('/api/daily/weather?'+new URLSearchParams({...prefs.location,units:prefs.units}));if(token!==generation)return;
-      renderWeather(d);shownWeather=remember('weather',d);lastWeather=Date.now();
-    }catch(e){if(token!==generation)return;if(shownWeather){renderWeather({...shownWeather.data,stale:true});$('daily-weather').append(make('p','Refresh unavailable · Showing saved forecast from '+savedTime(shownWeather.savedAt),'daily-credit'));}else msg('daily-weather',e.message+' · Refresh to try again.');}
-    finally{if(token===generation)$('daily-weather').setAttribute('aria-busy','false');}
+      const d=await get('/api/daily/weather?'+new URLSearchParams({...prefs.location,units:prefs.units}));if(token!==generation||request!==weatherRequest)return;
+      renderWeather(d);shownWeather=remember('weather',d);
+    }catch(e){if(token!==generation||request!==weatherRequest)return;if(shownWeather){renderWeather({...shownWeather.data,stale:true});$('daily-weather').append(make('p','Refresh unavailable · Showing saved forecast from '+savedTime(shownWeather.savedAt),'daily-credit'));}else msg('daily-weather',e.message+' · Refresh to try again.');}
+    finally{if(request===weatherRequest){weatherLoading=false;if(token===generation)$('daily-weather').setAttribute('aria-busy','false');scheduleWeatherRefresh();}}
   }
   function mapPlace(){return prefs.mapFollowWeather?prefs.location:prefs.mapLocation;}
   function windyUrl(place){
     return 'https://embed.windy.com/embed.html?'+new URLSearchParams({type:'map',location:'coordinates',lat:place.lat,lon:place.lon,zoom:7,overlay:'radar',product:'radar',level:'surface',message:'true',marker:prefs.weatherMapPin?'true':'false',...(prefs.weatherMapPin?{detailLat:place.lat,detailLon:place.lon}:{}),metricTemp:prefs.units==='imperial'?'°F':'°C',metricWind:prefs.units==='imperial'?'mph':'km/h',metricRain:prefs.units==='imperial'?'in':'mm'});
   }
   function syncWindy(){
+    scheduleWeatherRefresh();
     const place=mapPlace(),frame=$('daily-windy-frame');
     const visible=active&&!document.hidden&&prefs.weatherEnabled&&prefs.radarEnabled&&!!place;
     $('daily-weather-section').hidden=!prefs.weatherEnabled;
@@ -174,16 +193,17 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
   }
   let alertRequest=0;
   async function alerts(){
-    const token=generation,request=++alertRequest,box=$('daily-alerts');
+    const token=generation,request=++alertRequest,box=$('daily-alerts');alertsLoading=false;
     box.hidden=!prefs.alertsEnabled;
     if(!prefs.alertsEnabled||!prefs.weatherEnabled)return;
     if(!prefs.location){box.replaceChildren();return;}
+    alertsLoading=true;lastAlerts=Date.now();
     const locationKey=prefs.location.lat+','+prefs.location.lon;if(box.dataset.location!==locationKey){box.dataset.location=locationKey;box.replaceChildren(make('p','Checking weather alerts…','daily-credit'));}
     try{
       const d=await get('/api/daily/alerts?'+new URLSearchParams(prefs.location));
       if(token!==generation||request!==alertRequest)return;
       box.replaceChildren();
-      if(!d.supported){box.append(make('p','NWS alerts are available for U.S. locations. Alert coverage is unavailable here.','daily-credit'));lastAlerts=Date.now();return;}
+      if(!d.supported){box.append(make('p','NWS alerts are available for U.S. locations. Alert coverage is unavailable here.','daily-credit'));return;}
       if(!d.alerts.length)box.append(make('p',d.stale?'No active alerts in the last successful check.':'No active weather alerts.','daily-credit'));
       for(const alert of d.alerts){
         const details=make('details',undefined,'weather-alert');details.dataset.severity=alert.severity;
@@ -193,8 +213,9 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
         if(alert.instruction)details.append(make('p',alert.instruction,'alert-instructions'));
         details.append(link('Official NWS forecast & alerts ↗',d.url));box.append(details);
       }
-      box.append(make('p',stamp(d)+(d.stale?' · Live alert check failed':''),'daily-credit'));lastAlerts=Date.now();
+      box.append(make('p',stamp(d)+(d.stale?' · Live alert check failed':''),'daily-credit'));
     }catch(e){if(token!==generation||request!==alertRequest)return;box.replaceChildren(make('p','Weather alerts unavailable. '+e.message+' Refresh to retry.','daily-credit'));}
+    finally{if(request===alertRequest){alertsLoading=false;scheduleWeatherRefresh();}}
   }
   function gameDate(game){
     if(!game?.date)return 'Date to be announced';
@@ -349,7 +370,7 @@ export function createDaily({$,make,button,link,articleLink,get,readStore,writeS
   });
   $('daily-return-top').onclick=()=>{scrollContent(0);$('daily-view').focus({preventScroll:true});};
   $('daily-refresh').onclick=refresh;$('daily-weather-settings').onclick=async()=>{await openSettings();tab('weather');};$('daily-sports-settings').onclick=async()=>{await openSettings();tab('sports');};$('daily-radar-close').onclick=()=>$('daily-radar-dialog').close();$('daily-radar-dialog').onclose=()=>$('daily-radar-frame').removeAttribute('src');
-  setInterval(()=>{if(!active||document.hidden||busy)return;apply();if(prefs.refreshMinutes&&Date.now()-lastNews>prefs.refreshMinutes*60000){news();feedNews();}if(Date.now()-lastWeather>600000)weather();if(Date.now()-lastAlerts>300000)alerts();if(Date.now()-lastSports>60000)sports();},60000);
+  setInterval(()=>{if(!active||document.hidden||busy)return;apply();if(prefs.refreshMinutes&&Date.now()-lastNews>prefs.refreshMinutes*60000){news();feedNews();}if(Date.now()-lastSports>60000)sports();},60000);
   apply();restore();clippings();
   return {get prefs(){return prefs;},get items(){return items;},clippings,sourceChoices,prepareSettings,saveSettings,tab,async start(){if(!readStore('news-osint.daily-settings',null)){try{const d=await get('/api/daily/defaults');prefs.location=d.location;prefs.units=d.units;writeStore('news-osint.daily-settings',prefs);apply();}catch{}}restore();ready=true;if(active&&!started){started=true;refresh();}},activate(value){active=value;edition.activate(value);syncWindy();if(value)sizeFeedColumn();if(value&&ready&&!started){started=true;refresh();}},refresh};
 }

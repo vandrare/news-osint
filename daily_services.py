@@ -109,7 +109,7 @@ class DailyServices:
                 raise ValueError('The forecast provider returned no current conditions.')
             return {'current': raw['current'], 'daily': raw.get('daily', {}), 'hourly': raw.get('hourly', {}),
                     'timezone': raw.get('timezone'), 'fetchedAt': time.time(), 'units': units}
-        value, stale = self.cache(f'daily:weather:{lat:.4f},{lon:.4f}:{units}', 600, lookup, stale=True)
+        value, stale = self.cache(f'daily:weather:{lat:.4f},{lon:.4f}:{units}', 300, lookup, stale=True)
         return {**value, 'stale': stale, 'provider': 'Open-Meteo'}
 
     def alerts(self, params):
